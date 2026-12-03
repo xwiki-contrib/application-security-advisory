@@ -609,6 +609,52 @@ $doc.getURL('get', $escapetool.url({
 
 ----
 
+#set($entriesWithoutAdvisoryLink = $services.securityadvisory.getEntriesWithoutAdvisoryLink())
+#set($duplicatedAdvisories = $services.securityadvisory.getDuplicatedAdvisories())
+#set($entriesToFix = $entriesWithoutAdvisoryLink.size())
+#foreach($duplicatedEntries in $duplicatedAdvisories.values())
+  #set($entriesToFix = $entriesToFix + $duplicatedEntries.size())
+#end
+## The section is expanded only when there are entries to fix.
+(% class="securityadvisory-advisory-links" %)(((
+(% id="h-securityadvisory-advisory-links" %)
+== {{translation key="securityadvisoryapplication.admin.advisoryLinks.heading"/}} ==
+
+{{html clean="false"}}
+&lt;details class="securityadvisory-admin-details"#if($entriesToFix &gt; 0) open="open"#end&gt;
+  &lt;summary style="display: list-item; cursor: pointer;"&gt;#if($entriesToFix == 0)$escapetool.xml($services.localization.render('securityadvisoryapplication.admin.advisoryLinks.none'))#else$escapetool.xml($services.localization.render('securityadvisoryapplication.admin.advisoryLinks.candidates', [$entriesToFix]))#end&lt;/summary&gt;
+  &lt;p&gt;$escapetool.xml($services.localization.render('securityadvisoryapplication.admin.advisoryLinks.description'))&lt;/p&gt;
+#if(!$entriesWithoutAdvisoryLink.isEmpty())
+  &lt;p&gt;$escapetool.xml($services.localization.render('securityadvisoryapplication.admin.advisoryLinks.withoutLink'))&lt;/p&gt;
+  &lt;ul class="securityadvisory-entries-without-link"&gt;
+#foreach($entry in $entriesWithoutAdvisoryLink)
+#set($entryDocument = $xwiki.getDocument($entry))
+#set($entryLink = "$!entryDocument.getValue('advisoryLink', $entryDocument.getObject('SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass'))")
+    &lt;li&gt;&lt;a href="$escapetool.xml($entryDocument.getURL())"&gt;$escapetool.xml($entryDocument.plainTitle)&lt;/a&gt; ($escapetool.xml($services.model.serialize($entry, 'local')))#if($entryLink != ''): &lt;code&gt;$escapetool.xml($entryLink)&lt;/code&gt;#end&lt;/li&gt;
+#end
+  &lt;/ul&gt;
+#end
+#if(!$duplicatedAdvisories.isEmpty())
+  &lt;p&gt;$escapetool.xml($services.localization.render('securityadvisoryapplication.admin.advisoryLinks.duplicated'))&lt;/p&gt;
+  &lt;ul class="securityadvisory-duplicated-advisories"&gt;
+#foreach($duplicatedAdvisory in $duplicatedAdvisories.entrySet())
+    &lt;li&gt;$escapetool.xml($duplicatedAdvisory.key)
+      &lt;ul&gt;
+#foreach($entry in $duplicatedAdvisory.value)
+#set($entryDocument = $xwiki.getDocument($entry))
+        &lt;li&gt;&lt;a href="$escapetool.xml($entryDocument.getURL())"&gt;$escapetool.xml($entryDocument.plainTitle)&lt;/a&gt; ($escapetool.xml($services.model.serialize($entry, 'local')))&lt;/li&gt;
+#end
+      &lt;/ul&gt;
+    &lt;/li&gt;
+#end
+  &lt;/ul&gt;
+#end
+&lt;/details&gt;
+{{/html}}
+)))
+
+----
+
 (% class="securityadvisory-github-tokens" %)(((
 (% id="h-securityadvisory-github-tokens" %)
 == {{translation key="securityadvisoryapplication.admin.githubTokens.heading"/}} ==

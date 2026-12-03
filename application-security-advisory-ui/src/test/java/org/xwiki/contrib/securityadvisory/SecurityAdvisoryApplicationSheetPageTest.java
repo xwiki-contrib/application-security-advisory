@@ -22,8 +22,10 @@ package org.xwiki.contrib.securityadvisory;
 import java.util.List;
 
 import org.jsoup.nodes.Document;
+import org.jsoup.select.Elements;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.xwiki.contrib.securityadvisory.script.SecurityAdvisoryScriptService;
 import org.xwiki.localization.Translation;
 import org.xwiki.localization.script.LocalizationScriptService;
 import org.xwiki.model.reference.DocumentReference;
@@ -64,12 +66,26 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
 
     private static final String NEXT_STEP_SELECTOR = ".box.infomessage";
 
+    private static final DocumentReference OTHER_ENTRY =
+        new DocumentReference("xwiki", List.of("SecurityAdvisoryApplication", "SecurityEntries"), "GHSA-aaaa-bbbb-cccc");
+
+    private static final String ADVISORY_LINK =
+        "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-aaaa-bbbb-cccc";
+
+    private static final String INVALID_LINK_SELECTOR = ".securityadvisory-invalid-link";
+
+    private static final String DUPLICATES_SELECTOR = ".securityadvisory-duplicates";
+
     private LocalizationScriptService localizationScriptService;
+
+    private SecurityAdvisoryScriptService securityAdvisoryScriptService;
 
     @BeforeEach
     void setUp() throws Exception
     {
-        this.componentManager.registerMockComponent(ScriptService.class, "securityadvisory");
+        this.securityAdvisoryScriptService = mock(SecurityAdvisoryScriptService.class);
+        this.componentManager.registerComponent(ScriptService.class, "securityadvisory",
+            this.securityAdvisoryScriptService);
         this.localizationScriptService = this.componentManager.getInstance(ScriptService.class, "localization");
 
         loadPage(new DocumentReference("xwiki", CODE_SPACE, "SecurityAdvisoryMacros"));
@@ -107,11 +123,58 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
         assertEquals(List.of(), html.select("strong, em").eachText());
     }
 
+    @Test
+    void displayNoAdvisoryLinkWarningForAdvisoryLink() throws Exception
+    {
+        when(this.securityAdvisoryScriptService.isAdvisoryLink(ADVISORY_LINK)).thenReturn(true);
+
+        Document html = renderAdvisory("DRAFT", ADVISORY_LINK);
+
+        assertEquals(List.of(), html.select(INVALID_LINK_SELECTOR + ", " + DUPLICATES_SELECTOR).eachText());
+    }
+
+    @Test
+    void displayInvalidAdvisoryLinkWithLikelyDuplicates() throws Exception
+    {
+        String link = "1.3.0,1.2.4";
+        when(this.securityAdvisoryScriptService.isAdvisoryLink(link)).thenReturn(false);
+        when(this.securityAdvisoryScriptService.getLikelyDuplicates(ADVISORY, "", link))
+            .thenReturn(List.of(OTHER_ENTRY));
+
+        Document html = renderAdvisory("ANNOUNCED", link);
+
+        Elements warning = html.select(INVALID_LINK_SELECTOR);
+        assertEquals("securityadvisoryapplication.sheet.advisoryLink.invalid "
+            + "securityadvisoryapplication.sheet.advisoryLink.likelyDuplicates "
+            + "GHSA-aaaa-bbbb-cccc (GHSA-aaaa-bbbb-cccc)", warning.text());
+        assertEquals(List.of("/xwiki/bin/view/SecurityAdvisoryApplication/SecurityEntries/GHSA-aaaa-bbbb-cccc"),
+            warning.select("a").eachAttr("href"));
+    }
+
+    @Test
+    void displayDuplicates() throws Exception
+    {
+        when(this.securityAdvisoryScriptService.isAdvisoryLink(ADVISORY_LINK)).thenReturn(true);
+        when(this.securityAdvisoryScriptService.getDuplicates(ADVISORY)).thenReturn(List.of(OTHER_ENTRY));
+
+        Document html = renderAdvisory("ANNOUNCED", ADVISORY_LINK);
+
+        assertEquals(List.of(), html.select(INVALID_LINK_SELECTOR).eachText());
+        assertEquals("securityadvisoryapplication.sheet.duplicates GHSA-aaaa-bbbb-cccc (GHSA-aaaa-bbbb-cccc)",
+            html.select(DUPLICATES_SELECTOR).text());
+    }
+
     private Document renderAdvisory(String status) throws Exception
+    {
+        return renderAdvisory(status, ADVISORY_LINK);
+    }
+
+    private Document renderAdvisory(String status, String advisoryLink) throws Exception
     {
         XWikiDocument advisory = new XWikiDocument(ADVISORY);
         BaseObject advisoryObject = advisory.newXObject(ADVISORY_CLASS, this.context);
         advisoryObject.setStringValue("status", status);
+        advisoryObject.setStringValue("advisoryLink", advisoryLink);
         // The sheet is included with the advisory as the current document, which is what the sheet mechanism does
         // and what the sheet relies on to find the advisory object.
         advisory.setContent("{{include reference=\"SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationSheet\" "
