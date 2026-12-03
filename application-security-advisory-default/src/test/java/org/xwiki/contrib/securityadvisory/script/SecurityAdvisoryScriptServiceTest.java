@@ -20,6 +20,7 @@
 package org.xwiki.contrib.securityadvisory.script;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,7 @@ import org.xwiki.contrib.securityadvisory.ExternalUser;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
+import org.xwiki.contrib.securityadvisory.internal.AdvisoryLinkChecker;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoriesPublicationJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.contrib.securityadvisory.internal.assignee.AssigneeResolutionJobManager;
@@ -109,6 +111,9 @@ class SecurityAdvisoryScriptServiceTest
     @MockComponent
     @Named("document")
     private UserReferenceResolver<DocumentReference> userReferenceResolver;
+
+    @MockComponent
+    private AdvisoryLinkChecker advisoryLinkChecker;
 
     @InjectMockitoOldcore
     private MockitoOldcore oldcore;
@@ -281,5 +286,51 @@ class SecurityAdvisoryScriptServiceTest
         when(this.authorization.hasAccess(Right.ADMIN, this.wikiReference))
             .thenReturn(true);
         assertEquals(2, this.scriptService.countUnassignedAdvisories(SURLI.hint(), SURLI.id()));
+    }
+
+    @Test
+    void getDuplicatesOnlyListsViewableEntries() throws Exception
+    {
+        DocumentReference hidden =
+            new DocumentReference("xwiki", List.of("SecurityAdvisoryApplication", "SecurityEntries"), "hidden");
+        when(this.advisoryLinkChecker.getDuplicates(ADVISORY_REFERENCE)).thenReturn(List.of(OTHER_REFERENCE, hidden));
+        when(this.advisoryLinkChecker.getLikelyDuplicates(ADVISORY_REFERENCE, "Title", ""))
+            .thenReturn(List.of(hidden, OTHER_REFERENCE));
+        when(this.authorization.hasAccess(Right.VIEW, OTHER_REFERENCE)).thenReturn(true);
+        when(this.authorization.hasAccess(Right.VIEW, hidden)).thenReturn(false);
+
+        when(this.authorization.hasAccess(Right.VIEW, ADVISORY_REFERENCE)).thenReturn(true);
+        assertEquals(List.of(OTHER_REFERENCE), this.scriptService.getDuplicates(ADVISORY_REFERENCE));
+        assertEquals(List.of(OTHER_REFERENCE),
+            this.scriptService.getLikelyDuplicates(ADVISORY_REFERENCE, "Title", ""));
+
+        when(this.authorization.hasAccess(Right.VIEW, ADVISORY_REFERENCE)).thenReturn(false);
+        assertEquals(List.of(), this.scriptService.getDuplicates(ADVISORY_REFERENCE));
+        assertEquals(List.of(), this.scriptService.getLikelyDuplicates(ADVISORY_REFERENCE, "Title", ""));
+    }
+
+    @Test
+    void advisoryLinkReportsAreForAdministrators() throws Exception
+    {
+        when(this.advisoryLinkChecker.getDuplicatedAdvisories())
+            .thenReturn(Map.of("GHSA-dddd-eeee-ffff", List.of(ADVISORY_REFERENCE, OTHER_REFERENCE)));
+        when(this.advisoryLinkChecker.getEntriesWithoutAdvisoryLink()).thenReturn(List.of(OTHER_REFERENCE));
+
+        when(this.authorization.hasAccess(Right.ADMIN)).thenReturn(false);
+        assertEquals(Map.of(), this.scriptService.getDuplicatedAdvisories());
+        assertEquals(List.of(), this.scriptService.getEntriesWithoutAdvisoryLink());
+
+        when(this.authorization.hasAccess(Right.ADMIN)).thenReturn(true);
+        assertEquals(Map.of("GHSA-dddd-eeee-ffff", List.of(ADVISORY_REFERENCE, OTHER_REFERENCE)),
+            this.scriptService.getDuplicatedAdvisories());
+        assertEquals(List.of(OTHER_REFERENCE), this.scriptService.getEntriesWithoutAdvisoryLink());
+    }
+
+    @Test
+    void isAdvisoryLink()
+    {
+        assertTrue(this.scriptService.isAdvisoryLink(
+            "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-aaaa-bbbb-cccc"));
+        assertFalse(this.scriptService.isAdvisoryLink("1.3.0,1.2.4"));
     }
 }

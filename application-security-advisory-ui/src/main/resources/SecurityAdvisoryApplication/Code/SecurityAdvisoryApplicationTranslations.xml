@@ -48,7 +48,7 @@ SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_product=produc
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_product_hint=Impacted product (e.g. xwiki-platform, xwiki-rendering, application-change-request, etc)
 
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_advisoryLink=Advisory Link
-SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_advisoryLink_hint=Link of the github advisory that has been created
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_advisoryLink_hint=Link to the GitHub advisory, e.g. https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-xxxx-xxxx-xxxx. The importer uses it to match this entry with its advisory.
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_computeEmbargo=compute embargo
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_computeEmbargo_hint=Define if the embargo date should be computed automatically from versions or not.
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_embargoDate=Embargo date
@@ -181,6 +181,12 @@ securityadvisoryapplication.admin.publishDisclosed.candidates=Disclosed advisori
 securityadvisoryapplication.admin.publishDisclosed.button=Publish disclosed advisories
 securityadvisoryapplication.admin.publishDisclosed.finish.success=The disclosed advisories have been published.
 securityadvisoryapplication.admin.publishDisclosed.finish.error=An error occurred while publishing some disclosed advisories. See the log below for details.
+securityadvisoryapplication.admin.advisoryLinks.heading=Advisory links
+securityadvisoryapplication.admin.advisoryLinks.description=The importer matches a security entry with its GitHub advisory through the advisory link of the entry. When the link does not point to a GitHub advisory, the importer cannot find the entry and creates a second one for the same advisory. An advisory held by several entries is disclosed once per entry, and cannot be published until its entries are merged into one.
+securityadvisoryapplication.admin.advisoryLinks.none=All the entries are linked to a GitHub advisory, and no advisory is held by several entries.
+securityadvisoryapplication.admin.advisoryLinks.candidates=Entries to fix: {0}
+securityadvisoryapplication.admin.advisoryLinks.withoutLink=Entries whose advisory link does not point to a GitHub advisory. Set their link to the URL of their advisory:
+securityadvisoryapplication.admin.advisoryLinks.duplicated=Advisories held by several entries. Merge the entries of each advisory into a single one, then delete the others:
 job.log.label.securityadvisory.datamigration=Migration log
 
 # Sheet Explanations
@@ -196,6 +202,9 @@ securityadvisoryapplication.sheet.unmappedUsers.link=Link to this user
 securityadvisoryapplication.sheet.unmappedUsers.ignore=Ignore
 securityadvisoryapplication.sheet.unmappedUsers.ignore.hint=Ignore this GitHub user: it will no longer be proposed for mapping on any advisory, e.g. because it is an external reporter without an XWiki account. This can be undone from the Security Advisory administration.
 securityadvisoryapplication.sheet.unmappedUsers.askAdmin=Ask an administrator to link one of these GitHub users to an XWiki user, or set the assignee by hand.
+securityadvisoryapplication.sheet.advisoryLink.invalid=The advisory link of this entry does not point to a GitHub advisory: the importer cannot match this entry with its advisory, and will create another entry for it. Set the link to the URL of the GitHub advisory.
+securityadvisoryapplication.sheet.advisoryLink.likelyDuplicates=These entries have the same title, and might hold the same advisory:
+securityadvisoryapplication.sheet.duplicates=This advisory is also held by the entries below, and would be disclosed once per entry. Merge them into a single entry, then delete the others: the advisory cannot be published until then.
 
 # Deprecated keys
 securityadvisoryapplication.dataSpace.title=Data

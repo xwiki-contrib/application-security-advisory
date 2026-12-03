@@ -100,6 +100,36 @@
     &lt;/div&gt;
   #end
 #end
+## List the given security entries as links to them.
+#macro (displaySecurityEntries $entries)
+  &lt;ul&gt;
+  #foreach ($entry in $entries)
+    &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($entry))"&gt;$escapetool.xml($xwiki.getDocument($entry).plainTitle)&lt;/a&gt; ($escapetool.xml($entry.name))&lt;/li&gt;
+  #end
+  &lt;/ul&gt;
+#end
+## Warn when the importer cannot match this entry with its advisory, or when the advisory is held by other entries too:
+## the importer would then create or update another entry, and the advisory would be disclosed once per entry.
+#macro (displayAdvisoryLinkWarnings)
+  #set ($advisoryLink = "$!object.getValue('advisoryLink')")
+  #if (!$services.securityadvisory.isAdvisoryLink($advisoryLink))
+    &lt;div class="box warningmessage securityadvisory-invalid-link"&gt;
+      &lt;p&gt;$escapetool.xml($services.localization.render('securityadvisoryapplication.sheet.advisoryLink.invalid'))&lt;/p&gt;
+      #set ($likelyDuplicates = $services.securityadvisory.getLikelyDuplicates($doc.documentReference, $doc.title, $advisoryLink))
+      #if (!$likelyDuplicates.isEmpty())
+        &lt;p&gt;$escapetool.xml($services.localization.render('securityadvisoryapplication.sheet.advisoryLink.likelyDuplicates'))&lt;/p&gt;
+        #displaySecurityEntries($likelyDuplicates)
+      #end
+    &lt;/div&gt;
+  #end
+  #set ($duplicates = $services.securityadvisory.getDuplicates($doc.documentReference))
+  #if (!$duplicates.isEmpty())
+    &lt;div class="box warningmessage securityadvisory-duplicates"&gt;
+      &lt;p&gt;$escapetool.xml($services.localization.render('securityadvisoryapplication.sheet.duplicates'))&lt;/p&gt;
+      #displaySecurityEntries($duplicates)
+    &lt;/div&gt;
+  #end
+#end
 #if ($hasEdit &amp;&amp; $request.method == 'POST' &amp;&amp; "$!request.get('status')" != "")
   #if ($services.csrf.isTokenValid($request.get('form_token')))
    ## Disclosing an advisory publishes it in the disclosed entries space, which requires edit right on that space.
@@ -132,6 +162,7 @@ $escapetool.xml($services.localization.render($nextStepKey))
 
 ## Not parsed as wiki syntax: it would turn the URLs of the links to the external users profiles into links of their own.
 {{html clean="false"}}
+#displayAdvisoryLinkWarnings()
 #displayUnmappedExternalUsers()
 {{/html}}
 #end

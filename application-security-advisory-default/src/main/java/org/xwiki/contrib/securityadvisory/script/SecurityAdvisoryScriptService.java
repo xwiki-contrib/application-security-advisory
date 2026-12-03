@@ -22,6 +22,7 @@ package org.xwiki.contrib.securityadvisory.script;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -38,6 +39,7 @@ import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.VersionReleasedManager;
+import org.xwiki.contrib.securityadvisory.internal.AdvisoryLinkChecker;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoriesPublicationJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.contrib.securityadvisory.internal.SecurityAdvisoryDataMigrator;
@@ -118,6 +120,9 @@ public class SecurityAdvisoryScriptService implements ScriptService
 
     @Inject
     private DisclosedAdvisoriesPublicationJobManager publicationJobManager;
+
+    @Inject
+    private AdvisoryLinkChecker advisoryLinkChecker;
 
     @Inject
     private ContextualAuthorizationManager authorization;
@@ -453,5 +458,87 @@ public class SecurityAdvisoryScriptService implements ScriptService
     public JobStatus getDisclosedAdvisoriesPublicationStatus()
     {
         return this.publicationJobManager.getPublicationStatus();
+    }
+
+    /**
+     * @param advisoryLink the advisory link of a security entry
+     * @return {@code true} if the link points to a GitHub advisory, so that the entry can be matched with its advisory
+     *     when it's imported
+     * @since 2.3.3
+     */
+    public boolean isAdvisoryLink(String advisoryLink)
+    {
+        return AdvisoryLinkChecker.isAdvisoryLink(advisoryLink);
+    }
+
+    /**
+     * @param advisoryReference the reference of a security entry
+     * @return the other entries holding the same advisory, apart from the page the entry is published to, that the
+     *     current user can view, or an empty list if the current user cannot view the given entry
+     * @throws SecurityAdvisoryException in case of problem to retrieve the entries
+     * @since 2.3.3
+     */
+    public List<DocumentReference> getDuplicates(DocumentReference advisoryReference) throws SecurityAdvisoryException
+    {
+        if (!this.authorization.hasAccess(Right.VIEW, advisoryReference)) {
+            return List.of();
+        }
+        return filterViewable(this.advisoryLinkChecker.getDuplicates(advisoryReference));
+    }
+
+    /**
+     * @param advisoryReference the reference of a security entry
+     * @param title the title of the entry
+     * @param advisoryLink the advisory link of the entry
+     * @return the other entries that might hold the same advisory although they cannot be matched with it, because
+     *     they have the same title and the advisory of one of the two entries cannot be identified, that the current
+     *     user can view, or an empty list if the current user cannot view the given entry
+     * @throws SecurityAdvisoryException in case of problem to retrieve the entries
+     * @since 2.3.3
+     */
+    public List<DocumentReference> getLikelyDuplicates(DocumentReference advisoryReference, String title,
+        String advisoryLink) throws SecurityAdvisoryException
+    {
+        if (!this.authorization.hasAccess(Right.VIEW, advisoryReference)) {
+            return List.of();
+        }
+        return filterViewable(this.advisoryLinkChecker.getLikelyDuplicates(advisoryReference, title, advisoryLink));
+    }
+
+    /**
+     * List the advisories held by several entries, which should be merged. Only wiki administrators can list them.
+     *
+     * @return the GHSA identifiers of the advisories held by several entries, with these entries, or an empty map if
+     *     the current user is not a wiki administrator
+     * @throws SecurityAdvisoryException in case of problem to retrieve the entries
+     * @since 2.3.3
+     */
+    public Map<String, List<DocumentReference>> getDuplicatedAdvisories() throws SecurityAdvisoryException
+    {
+        if (!this.authorization.hasAccess(Right.ADMIN)) {
+            return Map.of();
+        }
+        return this.advisoryLinkChecker.getDuplicatedAdvisories();
+    }
+
+    /**
+     * List the entries whose advisory link doesn't point to a GitHub advisory, which thus cannot be matched with their
+     * advisory when it's imported. Only wiki administrators can list them.
+     *
+     * @return the entries without advisory link, or an empty list if the current user is not a wiki administrator
+     * @throws SecurityAdvisoryException in case of problem to retrieve the entries
+     * @since 2.3.3
+     */
+    public List<DocumentReference> getEntriesWithoutAdvisoryLink() throws SecurityAdvisoryException
+    {
+        if (!this.authorization.hasAccess(Right.ADMIN)) {
+            return List.of();
+        }
+        return this.advisoryLinkChecker.getEntriesWithoutAdvisoryLink();
+    }
+
+    private List<DocumentReference> filterViewable(List<DocumentReference> references)
+    {
+        return references.stream().filter(reference -> this.authorization.hasAccess(Right.VIEW, reference)).toList();
     }
 }
