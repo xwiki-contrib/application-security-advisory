@@ -322,7 +322,8 @@ class SecurityAdvisoryScriptServiceTest
     void startAdvisoryLinksCheckRequiresAdminUser() throws Exception
     {
         doThrow(AccessDeniedException.class).when(this.authorization).checkAccess(Right.ADMIN, this.wikiReference);
-        when(this.advisoryLinksCheckJobManager.getCheckStatus()).thenReturn(mock(JobStatus.class));
+        JobStatus jobStatus = mock(JobStatus.class);
+        when(this.advisoryLinksCheckJobManager.getCheckStatus()).thenReturn(jobStatus);
 
         assertThrows(AccessDeniedException.class, () -> this.scriptService.startAdvisoryLinksCheck());
         assertNull(this.scriptService.getAdvisoryLinksCheckStatus());
@@ -337,7 +338,8 @@ class SecurityAdvisoryScriptServiceTest
         when(this.authorization.hasAccess(Right.ADMIN, this.wikiReference)).thenReturn(true);
         doThrow(AccessDeniedException.class).when(this.oldcore.getMockAuthorizationManager())
             .checkAccess(Right.ADMIN, USER_DOCUMENT, this.wikiReference);
-        when(this.advisoryLinksCheckJobManager.getCheckStatus()).thenReturn(mock(JobStatus.class));
+        JobStatus jobStatus = mock(JobStatus.class);
+        when(this.advisoryLinksCheckJobManager.getCheckStatus()).thenReturn(jobStatus);
 
         assertThrows(AccessDeniedException.class, () -> this.scriptService.startAdvisoryLinksCheck());
         assertNull(this.scriptService.getAdvisoryLinksCheckStatus());
