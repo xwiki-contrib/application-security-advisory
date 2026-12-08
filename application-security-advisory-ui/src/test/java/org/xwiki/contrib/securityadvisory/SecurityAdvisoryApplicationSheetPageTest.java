@@ -27,6 +27,7 @@ import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.xwiki.contrib.securityadvisory.script.SecurityAdvisoryScriptService;
 import org.xwiki.localization.Translation;
 import org.xwiki.localization.script.LocalizationScriptService;
 import org.xwiki.model.reference.DocumentReference;
@@ -81,12 +82,24 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
 
     private static final String CVE_ID_VALUE = "CVE-2026-12345";
 
+    private static final String ADVISORY_LINK =
+        "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-aaaa-bbbb-cccc";
+
+    private static final String ADVISORY_LINK_PROPERTY = "advisoryLink";
+
+    private static final String INVALID_LINK_SELECTOR = ".securityadvisory-invalid-link";
+
     private LocalizationScriptService localizationScriptService;
+
+    private SecurityAdvisoryScriptService securityAdvisoryScriptService;
 
     @BeforeEach
     void setUp() throws Exception
     {
-        this.componentManager.registerMockComponent(ScriptService.class, "securityadvisory");
+        this.securityAdvisoryScriptService = mock(SecurityAdvisoryScriptService.class);
+        this.componentManager.registerComponent(ScriptService.class, "securityadvisory",
+            this.securityAdvisoryScriptService);
+        when(this.securityAdvisoryScriptService.isAdvisoryLink(ADVISORY_LINK)).thenReturn(true);
         // Required by the rendering script service, which the sheet uses to escape values.
         this.componentManager.registerMockComponent(ExtendedRenderingConfiguration.class);
         this.componentManager.registerMockComponent(MacroCategoryManager.class);
@@ -172,6 +185,24 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
         return renderAdvisory("DRAFT", object -> object.setStringValue(CVE_ID, cveId));
     }
 
+    @Test
+    void displayNoWarningForAdvisoryLink() throws Exception
+    {
+        Document html = renderAdvisory("DRAFT");
+
+        assertEquals(List.of(), html.select(INVALID_LINK_SELECTOR).eachText());
+    }
+
+    @Test
+    void displayInvalidAdvisoryLinkWarning() throws Exception
+    {
+        Document html =
+            renderAdvisory("ANNOUNCED", object -> object.setStringValue(ADVISORY_LINK_PROPERTY, "1.3.0,1.2.4"));
+
+        assertEquals(List.of("securityadvisoryapplication.sheet.advisoryLink.invalid"),
+            html.select(INVALID_LINK_SELECTOR).eachText());
+    }
+
     private Document renderAdvisory(String status) throws Exception
     {
         return renderAdvisory(status, object -> { });
@@ -182,6 +213,7 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
         XWikiDocument advisory = new XWikiDocument(ADVISORY);
         BaseObject advisoryObject = advisory.newXObject(ADVISORY_CLASS, this.context);
         advisoryObject.setStringValue("status", status);
+        advisoryObject.setStringValue(ADVISORY_LINK_PROPERTY, ADVISORY_LINK);
         objectSetup.accept(advisoryObject);
         // The sheet is included with the advisory as the current document, which is what the sheet mechanism does
         // and what the sheet relies on to find the advisory object.

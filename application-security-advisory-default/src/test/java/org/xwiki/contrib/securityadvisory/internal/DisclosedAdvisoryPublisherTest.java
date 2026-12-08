@@ -96,6 +96,9 @@ class DisclosedAdvisoryPublisherTest
     @Named("document")
     private UserReferenceResolver<DocumentReference> userReferenceResolver;
 
+    @MockComponent
+    private AdvisoryLinkChecker advisoryLinkChecker;
+
     @InjectMockitoOldcore
     private MockitoOldcore oldcore;
 
@@ -344,5 +347,21 @@ class DisclosedAdvisoryPublisherTest
             "xwiki:SecurityAdvisoryApplication.DisclosedEntries.GHSA-test"));
 
         assertEquals(List.of(unpublished), this.publisher.getUnpublishedDisclosedAdvisories());
+    }
+
+    @Test
+    void publishRefusesAnAdvisoryHeldBySeveralEntries() throws Exception
+    {
+        createAdvisory(ADVISORY_REFERENCE, "DISCLOSABLE");
+        DocumentReference duplicate = new DocumentReference("duplicate-entry", PUBLIC_SPACE);
+        when(this.advisoryLinkChecker.getDuplicates(ADVISORY_REFERENCE, ADVISORY_LINK)).thenReturn(List.of(duplicate));
+
+        SecurityAdvisoryException exception =
+            assertThrows(SecurityAdvisoryException.class, () -> this.publisher.publish(ADVISORY_REFERENCE));
+
+        assertEquals("Cannot publish the advisory [" + ADVISORY_REFERENCE + "]: its advisory is also held by "
+            + List.of(duplicate) + ", which should be merged with it first.", exception.getMessage());
+        assertTrue(load(PUBLIC_REFERENCE).isNew());
+        assertEquals("DISCLOSABLE", getState(load(ADVISORY_REFERENCE)));
     }
 }

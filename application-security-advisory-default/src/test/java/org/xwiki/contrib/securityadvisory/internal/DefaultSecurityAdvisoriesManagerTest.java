@@ -25,6 +25,7 @@ import java.util.Optional;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.InOrder;
 import org.xwiki.bridge.event.DocumentCreatedEvent;
 import org.xwiki.contrib.securityadvisory.ExternalUser;
@@ -39,6 +40,8 @@ import org.xwiki.model.reference.EntityReference;
 import org.xwiki.observation.ObservationManager;
 import org.xwiki.query.Query;
 import org.xwiki.query.QueryManager;
+import org.xwiki.test.LogLevel;
+import org.xwiki.test.junit5.LogCaptureExtension;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 import org.xwiki.user.UserReference;
@@ -83,7 +86,7 @@ class DefaultSecurityAdvisoriesManagerTest
     private static final List<ExternalUser> EXTERNAL_USERS =
         List.of(new ExternalUser("github", "42", "reporter"), new ExternalUser("github", "1478232", "surli"));
 
-    private static final String ADVISORY_LINK = "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-test";
+    private static final String ADVISORY_LINK = "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-dddd-eeee-ffff";
 
     @InjectMockComponents
     private DefaultSecurityAdvisoriesManager manager;
@@ -103,8 +106,14 @@ class DefaultSecurityAdvisoriesManagerTest
     @MockComponent
     private ObservationManager observationManager;
 
+    @MockComponent
+    private AdvisoryLinkChecker advisoryLinkChecker;
+
     @InjectMockitoOldcore
     private MockitoOldcore oldcore;
+
+    @RegisterExtension
+    private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.WARN);
 
     private UserReference mappedUser;
 
@@ -340,5 +349,107 @@ class DefaultSecurityAdvisoriesManagerTest
 
         assertTrue(result.isPresent());
         assertEquals(PUBLIC_REFERENCE, result.get().getHolderReference());
+    }
+
+    private void mockExactLinkQuery(List<String> result) throws Exception
+    {
+        Query query = mock(Query.class);
+        when(this.queryManager.createQuery(anyString(), any())).thenReturn(query);
+        when(query.bindValue(anyString(), any())).thenReturn(query);
+        when(query.execute()).thenReturn((List) result);
+    }
+
+    @Test
+    void importUpdatesTheEntryHoldingTheAdvisoryUnderAnotherLink() throws Exception
+    {
+        DocumentReference manualReference = new DocumentReference("xwiki",
+            List.of("SecurityAdvisoryApplication", "SecurityEntries"), "manual-entry");
+        XWikiDocument manualEntry = createAdvisory(manualReference, "ANNOUNCED");
+        manualEntry.getXObject(SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.CLASS_REFERENCE)
+            .setStringValue(SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_ADVISORY_LINK,
+                ADVISORY_LINK + "/");
+        this.oldcore.getSpyXWiki().saveDocument(manualEntry, this.oldcore.getXWikiContext());
+        mockExactLinkQuery(List.of());
+        when(this.advisoryLinkChecker.getEntries("GHSA-dddd-eeee-ffff")).thenReturn(List.of(manualReference));
+
+        Optional<SecurityAdvisory> existing = this.manager.findExistingAdvisory(ADVISORY_LINK);
+        assertTrue(existing.isPresent());
+        assertEquals(manualReference, existing.get().getHolderReference());
+        assertEquals("The advisory [" + ADVISORY_LINK + "] is imported in [" + manualReference + "], whose advisory "
+            + "link [" + ADVISORY_LINK + "/] doesn't match it exactly.", this.logCapture.getMessage(0));
+
+    }
+
+    @Test
+    void findExistingAdvisoryWithoutMatchingEntry() throws Exception
+    {
+        mockExactLinkQuery(List.of());
+
+        assertTrue(this.manager.findExistingAdvisory(ADVISORY_LINK).isEmpty());
+        assertTrue(this.manager.findExistingAdvisory("1.3.0,1.2.4").isEmpty());
+    }
+
+    @Test
+    void findExistingAdvisoryHeldBySeveralEntries() throws Exception
+    {
+        createAdvisory(ADVISORY_REFERENCE, "ANNOUNCED");
+        mockExactLinkQuery(List.of("xwiki:SecurityAdvisoryApplication.SecurityEntries.GHSA-test"));
+        DocumentReference duplicate = new DocumentReference("xwiki",
+            List.of("SecurityAdvisoryApplication", "SecurityEntries"), "duplicate-entry");
+        when(this.advisoryLinkChecker.getDuplicates(ADVISORY_REFERENCE, ADVISORY_LINK)).thenReturn(List.of(duplicate));
+
+        assertEquals(ADVISORY_REFERENCE, this.manager.findExistingAdvisory(ADVISORY_LINK).get().getHolderReference());
+        assertEquals("The advisory [" + ADVISORY_LINK + "] imported in [" + ADVISORY_REFERENCE + "] is also held by "
+            + List.of(duplicate) + ": they should be merged.", this.logCapture.getMessage(0));
+    }
+
+    @Test
+    void writeAdvisoryWarnsAboutLikelyDuplicates() throws Exception
+    {
+        DocumentReference manualReference = new DocumentReference("xwiki",
+            List.of("SecurityAdvisoryApplication", "SecurityEntries"), "entry1");
+        when(this.advisoryLinkChecker.getLikelyDuplicates(ADVISORY_REFERENCE, "Title", ADVISORY_LINK))
+            .thenReturn(List.of(manualReference));
+
+        this.manager.writeAdvisory(importedAdvisory());
+        // Only the creation of the entry is reported.
+        this.manager.writeAdvisory(importedAdvisory().setContent("Updated"));
+
+        assertEquals(1, this.logCapture.size());
+        assertEquals("The advisory [" + ADVISORY_LINK + "] is imported in the new entry [" + ADVISORY_REFERENCE
+            + "], but it might already be held by " + List.of(manualReference) + ", whose advisory link doesn't "
+            + "identify it: they should be merged.", this.logCapture.getMessage(0));
+    }
+
+    @Test
+    void findExistingAdvisoryPrefersThePublishedPage() throws Exception
+    {
+        // The publication of the advisory failed half-way: the original has no redirect.
+        createAdvisory(ADVISORY_REFERENCE, "DISCLOSABLE");
+        createAdvisory(PUBLIC_REFERENCE, "DISCLOSED");
+        mockExactLinkQuery(List.of());
+        when(this.advisoryLinkChecker.getEntries("GHSA-dddd-eeee-ffff"))
+            .thenReturn(List.of(ADVISORY_REFERENCE, PUBLIC_REFERENCE));
+        when(this.publisher.isInPublicDataSpace(PUBLIC_REFERENCE)).thenReturn(true);
+
+        assertEquals(PUBLIC_REFERENCE, this.manager.findExistingAdvisory(ADVISORY_LINK + "/").get().getHolderReference());
+        assertTrue(this.logCapture.getMessage(0).contains("is imported in [" + PUBLIC_REFERENCE + "]"));
+    }
+
+    @Test
+    void findExistingAdvisorySkipsThePublishedOriginals() throws Exception
+    {
+        DocumentReference otherReference = new DocumentReference("xwiki",
+            List.of("SecurityAdvisoryApplication", "SecurityEntries"), "entry1");
+        createAdvisory(ADVISORY_REFERENCE, "DISCLOSED");
+        createAdvisory(otherReference, "ANNOUNCED");
+        mockExactLinkQuery(List.of());
+        when(this.advisoryLinkChecker.getEntries("GHSA-dddd-eeee-ffff"))
+            .thenReturn(List.of(ADVISORY_REFERENCE, otherReference));
+        when(this.publisher.isPublishedOriginal(argThat(
+            (XWikiDocument document) -> ADVISORY_REFERENCE.equals(document.getDocumentReference())))).thenReturn(true);
+
+        assertEquals(otherReference, this.manager.findExistingAdvisory(ADVISORY_LINK + "/").get().getHolderReference());
+        assertTrue(this.logCapture.getMessage(0).contains("is imported in [" + otherReference + "]"));
     }
 }

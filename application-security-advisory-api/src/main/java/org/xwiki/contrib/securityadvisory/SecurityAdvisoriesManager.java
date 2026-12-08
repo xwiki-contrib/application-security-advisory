@@ -73,7 +73,9 @@ public interface SecurityAdvisoriesManager
         throws SecurityAdvisoryException;
 
     /**
-     * Search for an existing advisory having the external advisory URL.
+     * Search for an existing advisory having the external advisory URL. When no advisory has this exact URL, the
+     * advisory holding the same external advisory under another URL, or in a page named after its identifier, is
+     * returned instead, so that importing the external advisory updates it rather than creating another one.
      * @param externalAdvisoryURL an advisory URL to look for in the list of existing advisories.
      * @return that advisory if it exists.
      * @throws SecurityAdvisoryException in case of problem to perform the query to look for the advisory.

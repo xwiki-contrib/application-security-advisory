@@ -38,6 +38,8 @@ import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.VersionReleasedManager;
+import org.xwiki.contrib.securityadvisory.internal.AdvisoryLinkChecker;
+import org.xwiki.contrib.securityadvisory.internal.AdvisoryLinksCheckJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoriesPublicationJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.contrib.securityadvisory.internal.SecurityAdvisoryDataMigrator;
@@ -55,6 +57,7 @@ import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.SpaceReference;
 import org.xwiki.script.service.ScriptService;
 import org.xwiki.security.authorization.AccessDeniedException;
+import org.xwiki.security.authorization.AuthorizationManager;
 import org.xwiki.security.authorization.ContextualAuthorizationManager;
 import org.xwiki.security.authorization.Right;
 import org.xwiki.user.UserReference;
@@ -118,6 +121,12 @@ public class SecurityAdvisoryScriptService implements ScriptService
 
     @Inject
     private DisclosedAdvisoriesPublicationJobManager publicationJobManager;
+
+    @Inject
+    private AdvisoryLinksCheckJobManager advisoryLinksCheckJobManager;
+
+    @Inject
+    private AuthorizationManager authorizationManager;
 
     @Inject
     private ContextualAuthorizationManager authorization;
@@ -453,5 +462,56 @@ public class SecurityAdvisoryScriptService implements ScriptService
     public JobStatus getDisclosedAdvisoriesPublicationStatus()
     {
         return this.publicationJobManager.getPublicationStatus();
+    }
+
+    /**
+     * @param advisoryLink the advisory link of a security entry
+     * @return {@code true} if the link points to a GitHub advisory, so that the entry can be matched with its advisory
+     *     when it's imported
+     * @since 2.3.3
+     */
+    public boolean isAdvisoryLink(String advisoryLink)
+    {
+        return AdvisoryLinkChecker.isAdvisoryLink(advisoryLink);
+    }
+
+    /**
+     * Start a background job going through all the security entries of the wiki, to report in its log the entries
+     * whose advisory link does not point to a GitHub advisory and the advisories held by several entries. If such a
+     * job is already running, its status is returned instead. Only wiki administrators can start it, from a script
+     * written by a wiki administrator.
+     *
+     * @return the status of the started job, or of the running one
+     * @throws AccessDeniedException if the current user or the author of the calling script is not a wiki
+     *     administrator
+     * @throws JobException in case of problem to start the job
+     * @since 2.3.3
+     */
+    public JobStatus startAdvisoryLinksCheck() throws AccessDeniedException, JobException
+    {
+        XWikiContext context = this.contextProvider.get();
+        this.authorization.checkAccess(Right.ADMIN, context.getWikiReference());
+        this.authorizationManager.checkAccess(Right.ADMIN, context.getAuthorReference(), context.getWikiReference());
+        return this.advisoryLinksCheckJobManager.startCheck();
+    }
+
+    /**
+     * The log of the check lists security entries, so only wiki administrators can get it, from a script written by a
+     * wiki administrator.
+     *
+     * @return the status of the currently running or last executed check of the advisory links, or {@code null} if it
+     *     has never been run, or if the current user or the author of the calling script is not a wiki administrator
+     * @since 2.3.3
+     */
+    public JobStatus getAdvisoryLinksCheckStatus()
+    {
+        XWikiContext context = this.contextProvider.get();
+        if (!this.authorization.hasAccess(Right.ADMIN, context.getWikiReference())
+            || !this.authorizationManager.hasAccess(Right.ADMIN, context.getAuthorReference(),
+                context.getWikiReference()))
+        {
+            return null;
+        }
+        return this.advisoryLinksCheckJobManager.getCheckStatus();
     }
 }

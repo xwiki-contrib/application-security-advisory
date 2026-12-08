@@ -100,6 +100,14 @@
     &lt;/div&gt;
   #end
 #end
+## Warn when the importer might not match this entry with its advisory: it would then create another entry for it.
+#macro (displayAdvisoryLinkWarning)
+  #if (!$services.securityadvisory.isAdvisoryLink("$!object.getValue('advisoryLink')"))
+    &lt;div class="box warningmessage securityadvisory-invalid-link"&gt;
+      $escapetool.xml($services.localization.render('securityadvisoryapplication.sheet.advisoryLink.invalid'))
+    &lt;/div&gt;
+  #end
+#end
 #if ($hasEdit &amp;&amp; $request.method == 'POST' &amp;&amp; "$!request.get('status')" != "")
   #if ($services.csrf.isTokenValid($request.get('form_token')))
    ## Disclosing an advisory publishes it in the disclosed entries space, which requires edit right on that space.
@@ -132,6 +140,7 @@ $escapetool.xml($services.localization.render($nextStepKey))
 
 ## Not parsed as wiki syntax: it would turn the URLs of the links to the external users profiles into links of their own.
 {{html clean="false"}}
+#displayAdvisoryLinkWarning()
 #displayUnmappedExternalUsers()
 {{/html}}
 #end

@@ -1,0 +1,187 @@
+/*
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation; either version 2.1 of
+ * the License, or (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this software; if not, write to the Free
+ * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+ * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+ */
+package org.xwiki.contrib.securityadvisory.internal;
+
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.xwiki.bridge.event.DocumentCreatingEvent;
+import org.xwiki.bridge.event.DocumentUpdatingEvent;
+import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
+import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
+import org.xwiki.contrib.securityadvisory.event.AdvisoryImportingEvent;
+import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.SpaceReference;
+import org.xwiki.observation.ObservationContext;
+import org.xwiki.observation.event.CancelableEvent;
+import org.xwiki.test.LogLevel;
+import org.xwiki.test.junit5.LogCaptureExtension;
+import org.xwiki.test.junit5.mockito.InjectMockComponents;
+import org.xwiki.test.junit5.mockito.MockComponent;
+
+import com.xpn.xwiki.doc.XWikiDocument;
+import com.xpn.xwiki.test.MockitoOldcore;
+import com.xpn.xwiki.test.junit5.mockito.InjectMockitoOldcore;
+import com.xpn.xwiki.test.junit5.mockito.OldcoreTest;
+import com.xpn.xwiki.test.reference.ReferenceComponentList;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+/**
+ * Tests for {@link AdvisoryLinkListener}.
+ *
+ * @version $Id$
+ */
+@OldcoreTest
+@ReferenceComponentList
+class AdvisoryLinkListenerTest
+{
+    private static final SpaceReference SECURITY_SPACE =
+        new SpaceReference("xwiki", "SecurityAdvisoryApplication", "SecurityEntries");
+
+    private static final SpaceReference PUBLIC_SPACE =
+        new SpaceReference("xwiki", "SecurityAdvisoryApplication", "DisclosedEntries");
+
+    private static final DocumentReference ENTRY = new DocumentReference("entry1", SECURITY_SPACE);
+
+    private static final DocumentReference OTHER_ENTRY = new DocumentReference("GHSA-aaaa-bbbb-cccc", SECURITY_SPACE);
+
+    private static final String ADVISORY_LINK =
+        "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-aaaa-bbbb-cccc";
+
+    @RegisterExtension
+    private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.WARN);
+
+    @InjectMockComponents
+    private AdvisoryLinkListener listener;
+
+    @MockComponent
+    private AdvisoryLinkChecker advisoryLinkChecker;
+
+    @MockComponent
+    private SecurityAdvisoryConfiguration configuration;
+
+    @MockComponent
+    private ObservationContext observationContext;
+
+    @InjectMockitoOldcore
+    private MockitoOldcore oldcore;
+
+    @BeforeEach
+    void setUp() throws Exception
+    {
+        when(this.configuration.getPublicDataSpace()).thenReturn(PUBLIC_SPACE);
+        when(this.advisoryLinkChecker.getDuplicates(any(), any())).thenReturn(List.of(OTHER_ENTRY));
+    }
+
+    private XWikiDocument entry(DocumentReference reference, String link) throws Exception
+    {
+        XWikiDocument document = new XWikiDocument(reference);
+        document.newXObject(SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.CLASS_REFERENCE,
+            this.oldcore.getXWikiContext()).setStringValue(
+                SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_ADVISORY_LINK, link);
+        return document;
+    }
+
+    private XWikiDocument updatedEntry(String previousLink, String link) throws Exception
+    {
+        XWikiDocument previous = entry(ENTRY, previousLink);
+        previous.setNew(false);
+        XWikiDocument document = entry(ENTRY, link);
+        document.setOriginalDocument(previous);
+        return document;
+    }
+
+    @Test
+    void refuseCreatingAnEntryForAnAdvisoryAlreadyHeld() throws Exception
+    {
+        CancelableEvent event = new DocumentCreatingEvent();
+
+        this.listener.onEvent(event, entry(ENTRY, ADVISORY_LINK), null);
+
+        assertTrue(event.isCanceled());
+        assertEquals("The advisory [" + ADVISORY_LINK + "] is already held by " + List.of(OTHER_ENTRY)
+            + ": update that entry instead of creating another one.", event.getReason());
+    }
+
+    @Test
+    void refuseSettingTheLinkOfAnAdvisoryAlreadyHeld() throws Exception
+    {
+        CancelableEvent event = new DocumentUpdatingEvent();
+
+        this.listener.onEvent(event, updatedEntry("1.3.0,1.2.4", ADVISORY_LINK), null);
+
+        assertTrue(event.isCanceled());
+    }
+
+    @Test
+    void acceptEditingAnEntryWithoutChangingItsLink() throws Exception
+    {
+        // The entries holding the same advisory before the check existed can still be edited, e.g. to merge them.
+        CancelableEvent event = new DocumentUpdatingEvent();
+
+        this.listener.onEvent(event, updatedEntry(ADVISORY_LINK, ADVISORY_LINK), null);
+
+        assertFalse(event.isCanceled());
+    }
+
+    @Test
+    void acceptLinksNotPointingToAnAdvisory() throws Exception
+    {
+        CancelableEvent event = new DocumentUpdatingEvent();
+
+        this.listener.onEvent(event, updatedEntry(ADVISORY_LINK, "1.3.0,1.2.4"), null);
+
+        assertFalse(event.isCanceled());
+    }
+
+    @Test
+    void acceptImportsAndPublications() throws Exception
+    {
+        CancelableEvent publication = new DocumentCreatingEvent();
+        this.listener.onEvent(publication, entry(new DocumentReference("entry1", PUBLIC_SPACE), ADVISORY_LINK), null);
+        assertFalse(publication.isCanceled());
+
+        when(this.observationContext.isIn(any(AdvisoryImportingEvent.class))).thenReturn(true);
+        CancelableEvent importEvent = new DocumentCreatingEvent();
+        this.listener.onEvent(importEvent, entry(ENTRY, ADVISORY_LINK), null);
+        assertFalse(importEvent.isCanceled());
+    }
+
+    @Test
+    void acceptTheSaveWhenTheDuplicatesCannotBeLookedFor() throws Exception
+    {
+        when(this.advisoryLinkChecker.getDuplicates(any(), any()))
+            .thenThrow(new SecurityAdvisoryException("Query failed"));
+        CancelableEvent event = new DocumentCreatingEvent();
+
+        this.listener.onEvent(event, entry(ENTRY, ADVISORY_LINK), null);
+
+        assertFalse(event.isCanceled());
+        assertEquals("Failed to look for the other entries holding the advisory [" + ADVISORY_LINK + "]: "
+            + "[SecurityAdvisoryException: Query failed].", this.logCapture.getMessage(0));
+    }
+}

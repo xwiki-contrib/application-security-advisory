@@ -104,6 +104,9 @@ public class DisclosedAdvisoryPublisher
     @Named("document")
     private UserReferenceResolver<DocumentReference> userReferenceResolver;
 
+    @Inject
+    private AdvisoryLinkChecker advisoryLinkChecker;
+
     /**
      * @param advisoryReference the reference of an advisory page located in the security data space
      * @return the reference of the page where the advisory is published once disclosed
@@ -155,7 +158,8 @@ public class DisclosedAdvisoryPublisher
      * @param advisoryReference the reference of the advisory to publish, which must be disclosable or disclosed
      * @return the reference of the published page
      * @throws SecurityAdvisoryException if the current user is not allowed to publish the advisory, if the advisory
-     *     cannot be published, or in case of problem to load or save the pages
+     *     cannot be published, if another entry holds the same advisory, or in case of problem to load or save the
+     *     pages
      */
     public DocumentReference publish(DocumentReference advisoryReference) throws SecurityAdvisoryException
     {
@@ -169,6 +173,8 @@ public class DisclosedAdvisoryPublisher
         try {
             XWikiDocument original = context.getWiki().getDocument(advisoryReference, context).clone();
             BaseObject originalObject = getPublishableAdvisoryObject(original);
+            checkNoDuplicate(advisoryReference, originalObject.getStringValue(
+                SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_ADVISORY_LINK));
 
             XWikiDocument publicDocument = context.getWiki().getDocument(publicReference, context);
             if (publicDocument.isNew()) {
@@ -250,6 +256,21 @@ public class DisclosedAdvisoryPublisher
                 String.format("The advisory [%s] cannot be published in state [%s].", advisoryReference, state));
         }
         return advisoryObject;
+    }
+
+    /**
+     * Publishing an advisory held by several entries would disclose it once per entry, possibly from an entry that
+     * isn't up to date, e.g. one that doesn't cover every fix of the advisory yet.
+     */
+    private void checkNoDuplicate(DocumentReference advisoryReference, String advisoryLink)
+        throws SecurityAdvisoryException
+    {
+        List<DocumentReference> duplicates = this.advisoryLinkChecker.getDuplicates(advisoryReference, advisoryLink);
+        if (!duplicates.isEmpty()) {
+            throw new SecurityAdvisoryException(String.format(
+                "Cannot publish the advisory [%s]: its advisory is also held by %s, which should be merged with it "
+                    + "first.", advisoryReference, duplicates));
+        }
     }
 
     private boolean isSameAdvisory(BaseObject originalObject, XWikiDocument publicDocument)

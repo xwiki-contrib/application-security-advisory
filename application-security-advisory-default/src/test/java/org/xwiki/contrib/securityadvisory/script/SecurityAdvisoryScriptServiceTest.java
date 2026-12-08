@@ -28,6 +28,7 @@ import org.xwiki.contrib.securityadvisory.ExternalUser;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
+import org.xwiki.contrib.securityadvisory.internal.AdvisoryLinksCheckJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoriesPublicationJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.contrib.securityadvisory.internal.assignee.AssigneeResolutionJobManager;
@@ -43,7 +44,9 @@ import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 import org.xwiki.user.UserReference;
 import org.xwiki.user.UserReferenceResolver;
+import org.xwiki.user.UserReferenceSerializer;
 
+import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.test.MockitoOldcore;
 import com.xpn.xwiki.test.junit5.mockito.InjectMockitoOldcore;
 import com.xpn.xwiki.test.junit5.mockito.OldcoreTest;
@@ -53,6 +56,7 @@ import jakarta.inject.Named;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -109,6 +113,13 @@ class SecurityAdvisoryScriptServiceTest
     @MockComponent
     @Named("document")
     private UserReferenceResolver<DocumentReference> userReferenceResolver;
+
+    @MockComponent
+    private AdvisoryLinksCheckJobManager advisoryLinksCheckJobManager;
+
+    @MockComponent
+    @Named("document")
+    private UserReferenceSerializer<DocumentReference> userReferenceSerializer;
 
     @InjectMockitoOldcore
     private MockitoOldcore oldcore;
@@ -281,5 +292,63 @@ class SecurityAdvisoryScriptServiceTest
         when(this.authorization.hasAccess(Right.ADMIN, this.wikiReference))
             .thenReturn(true);
         assertEquals(2, this.scriptService.countUnassignedAdvisories(SURLI.hint(), SURLI.id()));
+    }
+
+    private void setScriptAuthor(DocumentReference author)
+    {
+        UserReference authorReference = mock(UserReference.class);
+        when(this.userReferenceSerializer.serialize(authorReference)).thenReturn(author);
+        XWikiDocument script = new XWikiDocument(new DocumentReference("xwiki", "Space", "Script"));
+        script.getAuthors().setContentAuthor(authorReference);
+        this.oldcore.getXWikiContext().put(XWikiDocument.CKEY_SDOC, script);
+    }
+
+    @Test
+    void startAdvisoryLinksCheck() throws Exception
+    {
+        setScriptAuthor(ADMIN_DOCUMENT);
+        when(this.oldcore.getMockAuthorizationManager().hasAccess(Right.ADMIN, ADMIN_DOCUMENT, this.wikiReference))
+            .thenReturn(true);
+        when(this.authorization.hasAccess(Right.ADMIN, this.wikiReference)).thenReturn(true);
+        JobStatus jobStatus = mock(JobStatus.class);
+        when(this.advisoryLinksCheckJobManager.startCheck()).thenReturn(jobStatus);
+        when(this.advisoryLinksCheckJobManager.getCheckStatus()).thenReturn(jobStatus);
+
+        assertSame(jobStatus, this.scriptService.startAdvisoryLinksCheck());
+        assertSame(jobStatus, this.scriptService.getAdvisoryLinksCheckStatus());
+    }
+
+    @Test
+    void startAdvisoryLinksCheckRequiresAdminUser() throws Exception
+    {
+        doThrow(AccessDeniedException.class).when(this.authorization).checkAccess(Right.ADMIN, this.wikiReference);
+        when(this.advisoryLinksCheckJobManager.getCheckStatus()).thenReturn(mock(JobStatus.class));
+
+        assertThrows(AccessDeniedException.class, () -> this.scriptService.startAdvisoryLinksCheck());
+        assertNull(this.scriptService.getAdvisoryLinksCheckStatus());
+        verify(this.advisoryLinksCheckJobManager, never()).startCheck();
+    }
+
+    @Test
+    void startAdvisoryLinksCheckRequiresAdminScriptAuthor() throws Exception
+    {
+        // An administrator views a page whose script was written by a simple user.
+        setScriptAuthor(USER_DOCUMENT);
+        when(this.authorization.hasAccess(Right.ADMIN, this.wikiReference)).thenReturn(true);
+        doThrow(AccessDeniedException.class).when(this.oldcore.getMockAuthorizationManager())
+            .checkAccess(Right.ADMIN, USER_DOCUMENT, this.wikiReference);
+        when(this.advisoryLinksCheckJobManager.getCheckStatus()).thenReturn(mock(JobStatus.class));
+
+        assertThrows(AccessDeniedException.class, () -> this.scriptService.startAdvisoryLinksCheck());
+        assertNull(this.scriptService.getAdvisoryLinksCheckStatus());
+        verify(this.advisoryLinksCheckJobManager, never()).startCheck();
+    }
+
+    @Test
+    void isAdvisoryLink()
+    {
+        assertTrue(this.scriptService.isAdvisoryLink(
+            "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-aaaa-bbbb-cccc"));
+        assertFalse(this.scriptService.isAdvisoryLink("1.3.0,1.2.4"));
     }
 }
