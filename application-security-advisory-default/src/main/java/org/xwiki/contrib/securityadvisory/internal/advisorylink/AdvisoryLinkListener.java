@@ -17,7 +17,7 @@
  * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
  */
-package org.xwiki.contrib.securityadvisory.internal;
+package org.xwiki.contrib.securityadvisory.internal.advisorylink;
 
 import java.util.List;
 import java.util.Objects;
@@ -30,6 +30,7 @@ import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportingEvent;
+import org.xwiki.contrib.securityadvisory.internal.SecurityAdvisoryApplicationClassMandatoryDocumentInitializer;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.observation.ObservationContext;
 import org.xwiki.observation.event.AbstractLocalEventListener;
@@ -60,7 +61,7 @@ import jakarta.inject.Singleton;
 @Named(AdvisoryLinkListener.NAME)
 public class AdvisoryLinkListener extends AbstractLocalEventListener
 {
-    static final String NAME = "org.xwiki.contrib.securityadvisory.internal.AdvisoryLinkListener";
+    static final String NAME = "org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinkListener";
 
     @Inject
     private AdvisoryLinkChecker advisoryLinkChecker;
