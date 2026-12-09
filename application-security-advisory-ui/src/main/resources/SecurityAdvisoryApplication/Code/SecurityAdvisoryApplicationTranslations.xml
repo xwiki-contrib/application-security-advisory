@@ -49,6 +49,8 @@ SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_product_hint=I
 
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_advisoryLink=Advisory Link
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_advisoryLink_hint=Link of the github advisory that has been created
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_cveId=CVE ID
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_cveId_hint=Identifier of the CVE record of the vulnerability (e.g. CVE-2025-12345)
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_computeEmbargo=compute embargo
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_computeEmbargo_hint=Define if the embargo date should be computed automatically from versions or not.
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_embargoDate=Embargo date
