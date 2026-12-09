@@ -146,10 +146,18 @@ class SecurityAdvisoryIT
     private static final String ADVISORY_LINK =
         "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-aaaa-bbbb-cccc";
 
+    private static final String OTHER_ADVISORY_LINK =
+        "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-dddd-eeee-ffff";
+
     /**
      * The advisory created by the first test and followed by the next ones.
      */
     private static DocumentReference advisoryReference;
+
+    /**
+     * The announced advisory created by the third test, whose embargo date is not reached yet.
+     */
+    private static DocumentReference recentAdvisoryReference;
 
     @Test
     @Order(1)
@@ -230,8 +238,7 @@ class SecurityAdvisoryIT
         // reached yet.
         String recentPatchedVersion = "42.3.0";
         LocalDate recentReleaseDate = LocalDate.now();
-        DocumentReference recentAdvisoryReference =
-            new DocumentReference("RecentAdvisory", testReference.getLastSpaceReference());
+        recentAdvisoryReference = new DocumentReference("RecentAdvisory", testReference.getLastSpaceReference());
         setup.rest().savePage(recentAdvisoryReference, "", RECENT_ADVISORY_TITLE);
         Object recentAdvisory = setup.rest().object(recentAdvisoryReference, SecurityAdvisoryViewPage.ADVISORY_CLASS);
         recentAdvisory.withProperties(property("status", ANNOUNCED.name()), property("computeEmbargo", 1));
@@ -262,6 +269,26 @@ class SecurityAdvisoryIT
         }
         assertEquals("", getAdvisoryLink(setup, recentAdvisoryReference));
         assertEquals(ADVISORY_LINK, getAdvisoryLink(setup, advisoryReference));
+
+        // An administrator can import again from GitHub the advisory of an entry linked to it.
+        advisoryPage = SecurityAdvisoryViewPage.gotoPage(advisoryReference);
+        assertTrue(advisoryPage.hasReimportAction());
+        assertTrue(advisoryPage.isReimportEnabled());
+        assertEquals("Import the advisory again from GitHub, to update this entry with its latest data",
+            advisoryPage.getReimportHint());
+        assertFalse(SecurityAdvisoryViewPage.gotoPage(recentAdvisoryReference).hasReimportAction());
+
+        // The import would leave unchanged an entry preventing the override of its data: the action is disabled.
+        Object recentAdvisoryObject =
+            setup.rest().object(recentAdvisoryReference, SecurityAdvisoryViewPage.ADVISORY_CLASS);
+        recentAdvisoryObject.withProperties(property(ADVISORY_LINK_PROPERTY, OTHER_ADVISORY_LINK),
+            property("preventOverride", 1));
+        setup.rest().update(recentAdvisoryObject);
+        advisoryPage = SecurityAdvisoryViewPage.gotoPage(recentAdvisoryReference);
+        assertTrue(advisoryPage.hasReimportAction());
+        assertFalse(advisoryPage.isReimportEnabled());
+        assertEquals("This entry cannot be imported again from GitHub, since it prevents its data from being "
+            + "overridden", advisoryPage.getReimportHint());
     }
 
     @Test
@@ -273,6 +300,8 @@ class SecurityAdvisoryIT
         assertEquals(DISCLOSED, advisoryPage.getStatus());
         assertEquals(new SpaceReference("xwiki", "SecurityAdvisoryApplication", "DisclosedEntries"),
             advisoryPage.getAdvisoryReference().getLastSpaceReference());
+        // The disclosed entries are not imported any longer.
+        assertFalse(advisoryPage.hasReimportAction());
 
         // The home page lists only the disclosed advisories by default, and not the recent one, which is announced. The
         // default status filter is displayed in the status column, so that it can be removed from there.
@@ -345,6 +374,10 @@ class SecurityAdvisoryIT
         } finally {
             setup.setDefaultCredentials(adminCredentials);
         }
+
+        // Only the administrators can import an advisory again from GitHub.
+        setup.login(userName, password);
+        assertFalse(SecurityAdvisoryViewPage.gotoPage(recentAdvisoryReference).hasReimportAction());
     }
 
     private static void setAdvisoryLink(TestUtils setup, DocumentReference advisory, String link) throws Exception

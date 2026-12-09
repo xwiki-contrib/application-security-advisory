@@ -60,6 +60,10 @@ public class SecurityAdvisoryViewPage extends ViewPage
     // The value of an editable property is displayed right after its label, which names the property it displays.
     private static final String PROPERTY_VALUE_SELECTOR = "dt[data-property$='.%s'] + dd";
 
+    private static final String REIMPORT_BUTTON_SELECTOR = ".securityadvisory-reimport button";
+
+    private static final String TITLE = "title";
+
     /**
      * Go to the view of the given advisory.
      *
@@ -165,6 +169,37 @@ public class SecurityAdvisoryViewPage extends ViewPage
     {
         // The sheet opens the published page instead of reloading the current one.
         return clickStatusButton("btn-disclose");
+    }
+
+    /**
+     * @return {@code true} if the action to import the advisory again from GitHub is displayed, enabled or not,
+     *     {@code false} otherwise
+     */
+    public boolean hasReimportAction()
+    {
+        return getDriver().hasElementWithoutWaiting(By.cssSelector(REIMPORT_BUTTON_SELECTOR));
+    }
+
+    /**
+     * @return {@code true} if the action to import the advisory again from GitHub can be used, {@code false} if it is
+     *     disabled
+     */
+    public boolean isReimportEnabled()
+    {
+        return getDriver().findElement(By.cssSelector(REIMPORT_BUTTON_SELECTOR)).isEnabled();
+    }
+
+    /**
+     * @return the hint displayed when hovering the action to import the advisory again from GitHub, which tells why it
+     *     is disabled when it is
+     */
+    public String getReimportHint()
+    {
+        // The hint of the disabled action is put on its wrapper, since a disabled button doesn't show its title in all
+        // browsers.
+        WebElement button = getDriver().findElement(By.cssSelector(REIMPORT_BUTTON_SELECTOR));
+        return button.isEnabled() ? button.getAttribute(TITLE)
+            : getDriver().findElement(By.cssSelector(".securityadvisory-reimport")).getAttribute(TITLE);
     }
 
     /**

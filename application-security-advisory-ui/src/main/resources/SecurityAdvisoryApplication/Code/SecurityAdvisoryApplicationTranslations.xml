@@ -207,6 +207,8 @@ securityadvisoryapplication.sheet.unmappedUsers.askAdmin=Ask an administrator to
 securityadvisoryapplication.sheet.advisoryLink.invalid=The advisory link of this entry does not point to a GitHub advisory: unless the page is named after the GHSA identifier of its advisory, the importer cannot match this entry with its advisory, and creates another entry for it. Set the link to the URL of the GitHub advisory.
 securityadvisoryapplication.sheet.disclose.duplicates=This advisory cannot be disclosed: it is also held by {0}. Merge these entries into this one, or discard them, before disclosing it.
 securityadvisoryapplication.sheet.disclose.hiddenDuplicates=This advisory cannot be disclosed: it is also held by other entries, which you are not allowed to view. Ask an administrator to merge them into this one, or to discard them, before disclosing it.
+securityadvisoryapplication.sheet.reimport=Import the advisory again from GitHub, to update this entry with its latest data
+securityadvisoryapplication.sheet.reimport.prevented=This entry cannot be imported again from GitHub, since it prevents its data from being overridden
 
 # Deprecated keys
 securityadvisoryapplication.dataSpace.title=Data

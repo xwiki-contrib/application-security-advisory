@@ -115,6 +115,48 @@
     &lt;/div&gt;
   #end
 #end
+## Let the administrators import the advisory again from GitHub, to get its latest data, through the single advisory
+## import page, which only administrators can use. Only a link to a GitHub advisory can be imported, and the disclosed
+## and discarded entries are not imported any longer. An entry preventing the override of its data would be left
+## unchanged by the import: the action is then disabled, with a hint telling why.
+#macro (_initReimport)
+  #set ($reimportLink = "$!object.getValue('advisoryLink').trim()")
+  #set ($reimportStatus = "$!object.getValue('status')")
+  #set ($canReimport = !$editing &amp;&amp; $reimportStatus != 'DISCLOSED' &amp;&amp; $reimportStatus != 'DISCARDED'
+    &amp;&amp; $services.security.authorization.hasAccess('admin', $xcontext.wikiReference)
+    &amp;&amp; $services.securityadvisory.isGitHubAdvisoryLink($reimportLink))
+  #set ($reimportPrevented = "$!object.getValue('preventOverride')" == '1')
+#end
+## The form is kept out of the property list, which is parsed as wiki syntax and would turn the URL of the advisory
+## into a link of its own: the button displayed next to the advisory link submits it through its form attribute.
+#macro (_displayReimportForm)
+  #if ($canReimport &amp;&amp; !$reimportPrevented)
+    &lt;form id="securityadvisory-reimport" method="post" class="hidden"
+      action="$escapetool.xml($xwiki.getURL('SecurityAdvisoryApplication.Code.SingleAdvisoryImportPage'))"&gt;
+      &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.token)" /&gt;
+      &lt;input type="hidden" name="advisoryUrl" value="$escapetool.xml($reimportLink)" /&gt;
+    &lt;/form&gt;
+  #end
+#end
+#macro (_displayReimportButton)
+  #if ($canReimport)
+    #if ($reimportPrevented)
+      ## A disabled button doesn't show its title in all browsers: the hint is put on an element wrapping it.
+      #set ($reimportHint = $services.localization.render('securityadvisoryapplication.sheet.reimport.prevented'))
+      &lt;span class="securityadvisory-reimport" title="$escapetool.xml($reimportHint)"&gt;
+        &lt;button type="button" class="btn btn-link btn-xs" disabled="disabled"
+          aria-label="$escapetool.xml($reimportHint)"&gt;$services.icon.renderHTML('refresh')&lt;/button&gt;
+      &lt;/span&gt;
+    #else
+      #set ($reimportHint = $services.localization.render('securityadvisoryapplication.sheet.reimport'))
+      &lt;span class="securityadvisory-reimport"&gt;
+        &lt;button type="submit" form="securityadvisory-reimport" class="btn btn-link btn-xs"
+          title="$escapetool.xml($reimportHint)"
+          aria-label="$escapetool.xml($reimportHint)"&gt;$services.icon.renderHTML('refresh')&lt;/button&gt;
+      &lt;/span&gt;
+    #end
+  #end
+#end
 #if ($hasEdit &amp;&amp; $request.method == 'POST' &amp;&amp; "$!request.get('status')" != "")
   #if ($services.csrf.isTokenValid($request.get('form_token')))
    ## Disclosing an advisory publishes it in the disclosed entries space, which requires edit right on that space.
@@ -151,6 +193,7 @@
    #set ($discard = $response.sendError(401, 'Wrong CSRF token'))
   #end
 #end
+#_initReimport()
 #if (!$editing)
 ## Only the statuses having a next step message display one.
 #set ($nextStepKey = "securityadvisoryapplication.sheet.nextstep.$!object.getValue('status')")
@@ -166,6 +209,7 @@ $escapetool.xml($services.localization.render($nextStepKey))
 {{html clean="false"}}
 #_displayAdvisoryLinkWarning()
 #displayUnmappedExternalUsers()
+#_displayReimportForm()
 {{/html}}
 #end
 {{html wiki="true" clean="false"}}
@@ -230,7 +274,7 @@ $escapetool.xml($services.localization.render($nextStepKey))
         $escapetool.xml($services.localization.render('SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_advisoryLink_hint'))
       &lt;/span&gt;
     &lt;/dt&gt;
-    &lt;dd&gt;$doc.display('advisoryLink')&lt;/dd&gt;
+    &lt;dd&gt;$doc.display('advisoryLink') #_displayReimportButton()&lt;/dd&gt;
     &lt;dt #if (!$editing &amp;&amp; $hasEdit)
         class="editableProperty"
         data-property="$escapetool.xml($services.model.serialize($object.getPropertyReference('cveId')))"
