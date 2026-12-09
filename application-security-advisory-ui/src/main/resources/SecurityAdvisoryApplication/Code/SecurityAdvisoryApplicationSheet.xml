@@ -210,12 +210,13 @@ $escapetool.xml($services.localization.render($nextStepKey))
       &lt;/span&gt;
     &lt;/dt&gt;
     &lt;dd&gt;
-    ## Only a value with the format of a CVE identifier is put in a link to its CVE record: it holds nothing to escape.
-    ## The link is written in wiki syntax since this HTML is parsed as wiki syntax, which would turn the URL of an HTML
-    ## link into a link of its own.
+    ## Only a value with the format of a CVE identifier is put in a link to its CVE record. The link is written in wiki
+    ## syntax since this HTML is parsed as wiki syntax, which would turn the URL of an HTML link into a link of its own:
+    ## the label and the URL are escaped for it.
     #set ($cveId = "$!object.getValue('cveId')")
     #if (!$editing &amp;&amp; $cveId.matches('CVE-\d{4}-\d{4,}'))
-      [[$cveId&gt;&gt;https://www.cve.org/CVERecord?id=$cveId]]
+      #set ($cveURL = "https://www.cve.org/CVERecord?id=$escapetool.url($cveId)")
+      [[$services.rendering.escape($cveId, 'xwiki/2.1')&gt;&gt;$services.rendering.escape($cveURL, 'xwiki/2.1')]]
     #else
       $doc.display('cveId')
     #end

@@ -30,7 +30,12 @@ import org.junit.jupiter.api.Test;
 import org.xwiki.localization.Translation;
 import org.xwiki.localization.script.LocalizationScriptService;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.rendering.configuration.ExtendedRenderingConfiguration;
+import org.xwiki.rendering.internal.util.XWikiSyntaxEscaper;
+import org.xwiki.rendering.macro.MacroCategoryManager;
+import org.xwiki.rendering.script.RenderingScriptService;
 import org.xwiki.script.service.ScriptService;
+import org.xwiki.test.annotation.ComponentList;
 import org.xwiki.test.page.HTML50ComponentList;
 import org.xwiki.test.page.PageTest;
 import org.xwiki.test.page.XWikiSyntax21ComponentList;
@@ -51,6 +56,7 @@ import static org.mockito.Mockito.when;
  */
 @HTML50ComponentList
 @XWikiSyntax21ComponentList
+@ComponentList({ RenderingScriptService.class, XWikiSyntaxEscaper.class })
 class SecurityAdvisoryApplicationSheetPageTest extends PageTest
 {
     private static final List<String> CODE_SPACE = List.of("SecurityAdvisoryApplication", "Code");
@@ -81,6 +87,9 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
     void setUp() throws Exception
     {
         this.componentManager.registerMockComponent(ScriptService.class, "securityadvisory");
+        // Required by the rendering script service, which the sheet uses to escape values.
+        this.componentManager.registerMockComponent(ExtendedRenderingConfiguration.class);
+        this.componentManager.registerMockComponent(MacroCategoryManager.class);
         this.localizationScriptService = this.componentManager.getInstance(ScriptService.class, "localization");
 
         loadPage(new DocumentReference("xwiki", CODE_SPACE, "SecurityAdvisoryMacros"));
