@@ -151,6 +151,10 @@ public class SecurityAdvisoryScriptService implements ScriptService
 
     /**
      * Import the advisory located at the given URL and write its information as a new security advisory entry.
+     * <p>
+     * The released patched versions are then computed again: the import only keeps the release information of an
+     * impacted package whose patched versions didn't change, so it's lost when the external advisory splits or
+     * merges its version ranges.
      *
      * @param externalAdvisoryUrl the URL of the external advisory
      * @return the reference of the document where the advisory is saved
@@ -162,6 +166,9 @@ public class SecurityAdvisoryScriptService implements ScriptService
     {
         SecurityAdvisory securityAdvisory = this.advisoryImporter.importAdvisory(externalAdvisoryUrl);
         this.securityAdvisoriesManager.writeAdvisory(securityAdvisory);
+        if (this.versionReleasedManager.updateReleasedVersions(securityAdvisory)) {
+            this.securityAdvisoriesManager.writeAdvisoryImpactedPackagesReleaseInformation(securityAdvisory);
+        }
         return securityAdvisory.getHolderReference();
     }
 

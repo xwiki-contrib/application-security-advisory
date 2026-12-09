@@ -24,10 +24,12 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.xwiki.contrib.securityadvisory.AdvisoryImporter;
 import org.xwiki.contrib.securityadvisory.ExternalUser;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
+import org.xwiki.contrib.securityadvisory.VersionReleasedManager;
 import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinkChecker;
 import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinksCheckJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoriesPublicationJobManager;
@@ -87,6 +89,9 @@ class SecurityAdvisoryScriptServiceTest
     private static final DocumentReference ADVISORY_REFERENCE =
         new DocumentReference("xwiki", List.of("SecurityAdvisoryApplication", "SecurityEntries"), "GHSA-test");
 
+    private static final String ADVISORY_URL =
+        "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-test";
+
     private static final DocumentReference OTHER_REFERENCE =
         new DocumentReference("xwiki", List.of("SecurityAdvisoryApplication", "SecurityEntries"), "GHSA-other");
 
@@ -98,6 +103,12 @@ class SecurityAdvisoryScriptServiceTest
 
     @MockComponent
     private DisclosedAdvisoryPublisher disclosedAdvisoryPublisher;
+
+    @MockComponent
+    private AdvisoryImporter advisoryImporter;
+
+    @MockComponent
+    private VersionReleasedManager versionReleasedManager;
 
     @MockComponent
     private AssigneeResolver assigneeResolver;
@@ -153,6 +164,31 @@ class SecurityAdvisoryScriptServiceTest
         this.admin = mock(UserReference.class);
         when(this.userReferenceResolver.resolve(USER_DOCUMENT)).thenReturn(this.user);
         when(this.userReferenceResolver.resolve(ADMIN_DOCUMENT)).thenReturn(this.admin);
+    }
+
+    @Test
+    void importAndSaveAdvisoryUpdatesReleasedVersions() throws Exception
+    {
+        when(this.advisoryImporter.importAdvisory(ADVISORY_URL)).thenReturn(this.advisory);
+        when(this.versionReleasedManager.updateReleasedVersions(this.advisory)).thenReturn(true);
+
+        assertEquals(ADVISORY_REFERENCE, this.scriptService.importAndSaveAdvisory(ADVISORY_URL));
+
+        // The release information lost by the import, e.g. when the version ranges are split in the external
+        // advisory, is computed again and saved.
+        verify(this.securityAdvisoriesManager).writeAdvisory(this.advisory);
+        verify(this.securityAdvisoriesManager).writeAdvisoryImpactedPackagesReleaseInformation(this.advisory);
+    }
+
+    @Test
+    void importAndSaveAdvisoryWithoutNewReleasedVersion() throws Exception
+    {
+        when(this.advisoryImporter.importAdvisory(ADVISORY_URL)).thenReturn(this.advisory);
+
+        assertEquals(ADVISORY_REFERENCE, this.scriptService.importAndSaveAdvisory(ADVISORY_URL));
+
+        verify(this.securityAdvisoriesManager).writeAdvisory(this.advisory);
+        verify(this.securityAdvisoriesManager, never()).writeAdvisoryImpactedPackagesReleaseInformation(any());
     }
 
     @Test
