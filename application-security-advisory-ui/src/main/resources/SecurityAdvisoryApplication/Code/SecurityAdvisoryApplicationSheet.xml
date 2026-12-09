@@ -100,8 +100,9 @@
     &lt;/div&gt;
   #end
 #end
-## Warn when the importer might not match this entry with its advisory: it would then create another entry for it.
-#macro (displayAdvisoryLinkWarning)
+## Warn when the advisory link doesn't identify the advisory: unless the page is named after its GHSA identifier, the
+## importer cannot match this entry with its advisory, and would then create another entry for it.
+#macro (_displayAdvisoryLinkWarning)
   #if (!$services.securityadvisory.isAdvisoryLink("$!object.getValue('advisoryLink')"))
     &lt;div class="box warningmessage securityadvisory-invalid-link"&gt;
       $escapetool.xml($services.localization.render('securityadvisoryapplication.sheet.advisoryLink.invalid'))
@@ -113,9 +114,22 @@
    ## Disclosing an advisory publishes it in the disclosed entries space, which requires edit right on that space.
    #if ($request.get('status') == 'DISCLOSED')
      #if ($services.securityadvisory.canDisclose($doc.documentReference))
-       #set ($discard = $services.securityadvisory.setStatus($doc, 'DISCLOSED'))
-       #set ($publicReference = $services.securityadvisory.getPublicReference($doc.documentReference))
-       #jsonResponse({'success': 'true', 'url': $xwiki.getURL($publicReference)})
+       ## An advisory held by several entries cannot be published: name the entries to merge. They're only looked for
+       ## when disclosing, since it requires a query.
+       #set ($duplicates = $services.securityadvisory.getDuplicates($doc.documentReference))
+       #if ($duplicates.isEmpty())
+         #set ($discard = $services.securityadvisory.setStatus($doc, 'DISCLOSED'))
+         #set ($publicReference = $services.securityadvisory.getPublicReference($doc.documentReference))
+         #jsonResponse({'success': 'true', 'url': $xwiki.getURL($publicReference)})
+       #else
+         #set ($duplicateNames = [])
+         #foreach ($duplicate in $duplicates)
+           #set ($discard = $duplicateNames.add($services.model.serialize($duplicate, 'local')))
+         #end
+         #set ($message = $services.localization.render('securityadvisoryapplication.sheet.disclose.duplicates',
+           [$stringtool.join($duplicateNames, ', ')]))
+         #jsonResponse({'success': false, 'message': $message})
+       #end
      #else
        #set ($discard = $response.sendError(403, 'You are not allowed to disclose this advisory.'))
      #end
@@ -140,7 +154,7 @@ $escapetool.xml($services.localization.render($nextStepKey))
 
 ## Not parsed as wiki syntax: it would turn the URLs of the links to the external users profiles into links of their own.
 {{html clean="false"}}
-#displayAdvisoryLinkWarning()
+#_displayAdvisoryLinkWarning()
 #displayUnmappedExternalUsers()
 {{/html}}
 #end
@@ -467,7 +481,10 @@ require(['jquery', 'xwiki-meta'], function ($, xm) {
           window.location.reload();
         }
       } else {
-        notification.replace(new XWiki.widgets.Notification('Error during update of advisory status','error'));
+        // The message is plain text, while the notification displays HTML.
+        var message = data.message ? $(document.createElement('div')).text(data.message).html()
+          : 'Error during update of advisory status';
+        notification.replace(new XWiki.widgets.Notification(message, 'error'));
         console.error("Error during advisory status");
         console.error(data);
       }

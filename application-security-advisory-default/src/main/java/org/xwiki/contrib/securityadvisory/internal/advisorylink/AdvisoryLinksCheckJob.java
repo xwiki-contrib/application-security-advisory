@@ -81,7 +81,14 @@ public class AdvisoryLinksCheckJob
             this.logger.warn("The advisory [{}] is held by several entries: {}.", duplicatedAdvisory.getKey(),
                 duplicatedAdvisory.getValue());
         }
-        this.logger.info("Found [{}] entries whose advisory link does not point to a GitHub advisory, and [{}] "
-            + "advisories held by several entries.", entriesWithoutLink.size(), duplicatedAdvisories.size());
+        Map<String, List<DocumentReference>> likelyDuplicatedEntries =
+            this.advisoryLinkChecker.getLikelyDuplicatedEntries();
+        for (Map.Entry<String, List<DocumentReference>> likelyDuplicates : likelyDuplicatedEntries.entrySet()) {
+            this.logger.warn("The entries {} have the same title [{}] and might hold the same advisory.",
+                likelyDuplicates.getValue(), likelyDuplicates.getKey());
+        }
+        this.logger.info("Found [{}] entries whose advisory link does not point to a GitHub advisory, [{}] "
+            + "advisories held by several entries, and [{}] titles shared by entries that might hold the same "
+            + "advisory.", entriesWithoutLink.size(), duplicatedAdvisories.size(), likelyDuplicatedEntries.size());
     }
 }

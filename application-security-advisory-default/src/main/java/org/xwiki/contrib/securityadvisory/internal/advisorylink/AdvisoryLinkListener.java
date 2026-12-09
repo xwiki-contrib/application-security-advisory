@@ -27,15 +27,18 @@ import org.slf4j.Logger;
 import org.xwiki.bridge.event.DocumentCreatingEvent;
 import org.xwiki.bridge.event.DocumentUpdatingEvent;
 import org.xwiki.component.annotation.Component;
-import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportingEvent;
+import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.contrib.securityadvisory.internal.SecurityAdvisoryApplicationClassMandatoryDocumentInitializer;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.observation.ObservationContext;
 import org.xwiki.observation.event.AbstractLocalEventListener;
 import org.xwiki.observation.event.CancelableEvent;
 import org.xwiki.observation.event.Event;
+import org.xwiki.refactoring.event.DocumentRenamingEvent;
+import org.xwiki.security.authorization.ContextualAuthorizationManager;
+import org.xwiki.security.authorization.Right;
 
 import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
@@ -48,10 +51,13 @@ import jakarta.inject.Singleton;
  * Refuse to save a security entry whose advisory link was set by hand to an advisory that another entry already holds:
  * the advisory would then be held by two entries, which would drift apart and be disclosed twice.
  * <p>
- * The check is only done when the advisory link changes, so that an entry holding the same advisory as another one
- * before this check existed can still be edited, to merge them. The imports are not concerned: the importer updates
- * the entry already holding the advisory, and only reports the duplicates it finds. Neither are the publications of
- * disclosed advisories, held by the original entry and by the published page.
+ * The check is only done when the advisory link changes, so that two entries already holding the same advisory can
+ * still be edited, to merge them. The imports are not concerned: the importer updates the entry already holding the
+ * advisory, and only reports the duplicates it finds. Neither are the publications of disclosed advisories, held by the
+ * original entry and by the published page, nor the renames of entries, which create the new page while the old one
+ * still exists.
+ * <p>
+ * The refusal only names the duplicates the user can view, since the entries are not public.
  *
  * @version $Id$
  * @since 2.3.3
@@ -67,7 +73,10 @@ public class AdvisoryLinkListener extends AbstractLocalEventListener
     private AdvisoryLinkChecker advisoryLinkChecker;
 
     @Inject
-    private SecurityAdvisoryConfiguration configuration;
+    private DisclosedAdvisoryPublisher disclosedAdvisoryPublisher;
+
+    @Inject
+    private ContextualAuthorizationManager authorization;
 
     @Inject
     private ObservationContext observationContext;
@@ -92,9 +101,7 @@ public class AdvisoryLinkListener extends AbstractLocalEventListener
                 List<DocumentReference> duplicates =
                     this.advisoryLinkChecker.getDuplicates(document.getDocumentReference(), link);
                 if (!duplicates.isEmpty()) {
-                    ((CancelableEvent) event).cancel(String.format(
-                        "The advisory [%s] is already held by %s: update that entry instead of creating another one.",
-                        link, duplicates));
+                    ((CancelableEvent) event).cancel(getRefusal(link, duplicates));
                 }
             } catch (SecurityAdvisoryException e) {
                 // Failing to look for duplicates must not prevent from editing the entry.
@@ -104,11 +111,23 @@ public class AdvisoryLinkListener extends AbstractLocalEventListener
         }
     }
 
+    private String getRefusal(String link, List<DocumentReference> duplicates)
+    {
+        List<DocumentReference> viewableDuplicates =
+            duplicates.stream().filter(duplicate -> this.authorization.hasAccess(Right.VIEW, duplicate)).toList();
+        if (viewableDuplicates.isEmpty()) {
+            return String.format("The advisory [%s] is already held by another entry.", link);
+        }
+        return String.format(
+            "The advisory [%s] is already held by %s: update that entry instead of creating another one.", link,
+            viewableDuplicates);
+    }
+
     private boolean isLinkSetByHand(XWikiDocument document)
     {
         String link = getAdvisoryLink(document);
         return AdvisoryLinkChecker.isAdvisoryLink(link) && isLinkChanged(document, link)
-            && !isImportOrPublication(document);
+            && !isImportPublicationOrRename(document);
     }
 
     private static boolean isLinkChanged(XWikiDocument document, String link)
@@ -117,11 +136,11 @@ public class AdvisoryLinkListener extends AbstractLocalEventListener
         return previous == null || previous.isNew() || !Objects.equals(link, getAdvisoryLink(previous));
     }
 
-    private boolean isImportOrPublication(XWikiDocument document)
+    private boolean isImportPublicationOrRename(XWikiDocument document)
     {
         return this.observationContext.isIn(new AdvisoryImportingEvent())
-            || Objects.equals(document.getDocumentReference().getLastSpaceReference(),
-                this.configuration.getPublicDataSpace());
+            || this.observationContext.isIn(new DocumentRenamingEvent())
+            || this.disclosedAdvisoryPublisher.isInPublicDataSpace(document.getDocumentReference());
     }
 
     private static String getAdvisoryLink(XWikiDocument document)

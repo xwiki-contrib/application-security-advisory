@@ -31,7 +31,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.SpaceReference;
@@ -90,7 +89,7 @@ class AdvisoryLinkCheckerTest
     private QueryManager queryManager;
 
     @MockComponent
-    private SecurityAdvisoryConfiguration configuration;
+    private DisclosedAdvisoryPublisher disclosedAdvisoryPublisher;
 
     @InjectMockitoOldcore
     private MockitoOldcore oldcore;
@@ -105,14 +104,18 @@ class AdvisoryLinkCheckerTest
     @BeforeEach
     void setUp() throws Exception
     {
-        when(this.configuration.getPublicDataSpace()).thenReturn(
-            new SpaceReference("xwiki", "SecurityAdvisoryApplication", "DisclosedEntries"));
+        SpaceReference publicDataSpace = new SpaceReference("xwiki", "SecurityAdvisoryApplication", "DisclosedEntries");
+        when(this.disclosedAdvisoryPublisher.getPublicReference(any())).thenAnswer(invocation ->
+            new DocumentReference(invocation.<DocumentReference>getArgument(0).getName(), publicDataSpace));
+        when(this.disclosedAdvisoryPublisher.isPublishedOriginal(any())).thenAnswer(invocation -> invocation
+            .<XWikiDocument>getArgument(0).getXObject(DisclosedAdvisoryPublisher.REDIRECT_CLASS_REFERENCE) != null);
         when(this.queryManager.createQuery(anyString(), eq(Query.XWQL)))
             .thenAnswer(invocation -> mockQuery(invocation.getArgument(0)));
     }
 
     /**
-     * Run the queries of the checker on the entries, as the database would.
+     * Run the queries of the checker on the entries, as the database would: the values are lowercased only when the
+     * statement asks for it.
      */
     private Query mockQuery(String statement) throws Exception
     {
@@ -134,15 +137,20 @@ class AdvisoryLinkCheckerTest
     private static boolean matches(String statement, Map<String, Object> parameters, Object[] row)
     {
         String name = ((String) row[0]).substring(((String) row[0]).lastIndexOf('.') + 1);
-        String title = String.valueOf(row[1]).toLowerCase(Locale.ROOT);
-        String link = String.valueOf(row[2]).toLowerCase(Locale.ROOT);
-        if (statement.contains("like :link or doc.name = :name")) {
+        String title = lowerIfAsked(statement, "lower(doc.title)", String.valueOf(row[1]));
+        String link = lowerIfAsked(statement, "lower(obj.advisoryLink)", String.valueOf(row[2]));
+        if (statement.contains(" like :link or doc.name = :name")) {
             String pattern = ((String) parameters.get("link")).replace("%", "");
             return link.contains(pattern) || name.equals(parameters.get("name"));
-        } else if (statement.contains("lower(doc.title) = :title")) {
+        } else if (statement.contains(" = :title")) {
             return title.equals(parameters.get("title"));
         }
         return !statement.contains(" where ");
+    }
+
+    private static String lowerIfAsked(String statement, String lowerCall, String value)
+    {
+        return statement.contains(lowerCall) ? value.toLowerCase(Locale.ROOT) : value;
     }
 
     private DocumentReference entry(String fullName, String title, String link, String state)
@@ -287,5 +295,24 @@ class AdvisoryLinkCheckerTest
         // The manual entry might be any entry having the same title.
         assertEquals(List.of(otherAdvisory), this.checker.getLikelyDuplicates(manual, TITLE, ""));
         assertEquals(List.of(), this.checker.getLikelyDuplicates(manual, " ", ""));
+    }
+
+    @Test
+    void getLikelyDuplicatedEntries() throws Exception
+    {
+        DocumentReference manual = entry(ENTRIES + "entry1", "advisory TITLE ", WRONG_LINK);
+        DocumentReference identified = entry(ENTRIES + "GHSA-gggg-hhhh-jjjj", TITLE, "");
+        entry(ENTRIES + "entry2", TITLE, "", "DISCARDED");
+        // Two entries whose advisories are both identified hold different advisories.
+        entry(ENTRIES + "entry3", "Both identified", ADVISORY_LINK);
+        entry(ENTRIES + "entry4", "Both identified", OTHER_LINK);
+        // An entry and the page it's published to are the same entry.
+        entry(ENTRIES + "entry5", "Published", WRONG_LINK);
+        entry(DISCLOSED + "entry5", "Published", WRONG_LINK);
+        entry(ENTRIES + "entry6", "Alone", "");
+        entry(ENTRIES + "entry7", " ", "");
+        entry(ENTRIES + "entry8", " ", "");
+
+        assertEquals(Map.of("advisory TITLE", List.of(manual, identified)), this.checker.getLikelyDuplicatedEntries());
     }
 }

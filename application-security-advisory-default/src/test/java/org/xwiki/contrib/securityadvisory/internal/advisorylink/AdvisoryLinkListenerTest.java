@@ -26,14 +26,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.xwiki.bridge.event.DocumentCreatingEvent;
 import org.xwiki.bridge.event.DocumentUpdatingEvent;
-import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportingEvent;
+import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.contrib.securityadvisory.internal.SecurityAdvisoryApplicationClassMandatoryDocumentInitializer;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.SpaceReference;
 import org.xwiki.observation.ObservationContext;
 import org.xwiki.observation.event.CancelableEvent;
+import org.xwiki.refactoring.event.DocumentRenamingEvent;
+import org.xwiki.security.authorization.Right;
 import org.xwiki.test.LogLevel;
 import org.xwiki.test.junit5.LogCaptureExtension;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
@@ -49,6 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
@@ -83,7 +86,7 @@ class AdvisoryLinkListenerTest
     private AdvisoryLinkChecker advisoryLinkChecker;
 
     @MockComponent
-    private SecurityAdvisoryConfiguration configuration;
+    private DisclosedAdvisoryPublisher disclosedAdvisoryPublisher;
 
     @MockComponent
     private ObservationContext observationContext;
@@ -94,8 +97,21 @@ class AdvisoryLinkListenerTest
     @BeforeEach
     void setUp() throws Exception
     {
-        when(this.configuration.getPublicDataSpace()).thenReturn(PUBLIC_SPACE);
+        when(this.disclosedAdvisoryPublisher.isInPublicDataSpace(any())).thenAnswer(
+            invocation -> PUBLIC_SPACE.equals(invocation.<DocumentReference>getArgument(0).getLastSpaceReference()));
+        // Any lookup finds a duplicate, so that the accepted saves are accepted whatever they look for.
         when(this.advisoryLinkChecker.getDuplicates(any(), any())).thenReturn(List.of(OTHER_ENTRY));
+        when(this.oldcore.getMockContextualAuthorizationManager().hasAccess(Right.VIEW, OTHER_ENTRY)).thenReturn(true);
+    }
+
+    /**
+     * Only the lookup of the advisory of the saved entry finds a duplicate, so that the refused saves are refused for
+     * the right reason.
+     */
+    private void onlyEntryHasDuplicate() throws Exception
+    {
+        when(this.advisoryLinkChecker.getDuplicates(any(), any())).thenReturn(List.of());
+        when(this.advisoryLinkChecker.getDuplicates(ENTRY, ADVISORY_LINK)).thenReturn(List.of(OTHER_ENTRY));
     }
 
     private XWikiDocument entry(DocumentReference reference, String link) throws Exception
@@ -119,6 +135,7 @@ class AdvisoryLinkListenerTest
     @Test
     void refuseCreatingAnEntryForAnAdvisoryAlreadyHeld() throws Exception
     {
+        onlyEntryHasDuplicate();
         CancelableEvent event = new DocumentCreatingEvent();
 
         this.listener.onEvent(event, entry(ENTRY, ADVISORY_LINK), null);
@@ -131,6 +148,7 @@ class AdvisoryLinkListenerTest
     @Test
     void refuseSettingTheLinkOfAnAdvisoryAlreadyHeld() throws Exception
     {
+        onlyEntryHasDuplicate();
         CancelableEvent event = new DocumentUpdatingEvent();
 
         this.listener.onEvent(event, updatedEntry("1.3.0,1.2.4", ADVISORY_LINK), null);
@@ -139,9 +157,22 @@ class AdvisoryLinkListenerTest
     }
 
     @Test
+    void refuseWithoutNamingTheDuplicatesTheUserCannotView() throws Exception
+    {
+        onlyEntryHasDuplicate();
+        when(this.oldcore.getMockContextualAuthorizationManager().hasAccess(eq(Right.VIEW), any())).thenReturn(false);
+        CancelableEvent event = new DocumentCreatingEvent();
+
+        this.listener.onEvent(event, entry(ENTRY, ADVISORY_LINK), null);
+
+        assertTrue(event.isCanceled());
+        assertEquals("The advisory [" + ADVISORY_LINK + "] is already held by another entry.", event.getReason());
+    }
+
+    @Test
     void acceptEditingAnEntryWithoutChangingItsLink() throws Exception
     {
-        // The entries holding the same advisory before the check existed can still be edited, e.g. to merge them.
+        // The entries already holding the same advisory can still be edited, e.g. to merge them.
         CancelableEvent event = new DocumentUpdatingEvent();
 
         this.listener.onEvent(event, updatedEntry(ADVISORY_LINK, ADVISORY_LINK), null);
@@ -170,6 +201,18 @@ class AdvisoryLinkListenerTest
         CancelableEvent importEvent = new DocumentCreatingEvent();
         this.listener.onEvent(importEvent, entry(ENTRY, ADVISORY_LINK), null);
         assertFalse(importEvent.isCanceled());
+    }
+
+    @Test
+    void acceptRenames() throws Exception
+    {
+        // A rename creates the new page while the old one, holding the same advisory, still exists.
+        when(this.observationContext.isIn(any(DocumentRenamingEvent.class))).thenReturn(true);
+        CancelableEvent event = new DocumentCreatingEvent();
+
+        this.listener.onEvent(event, entry(ENTRY, ADVISORY_LINK), null);
+
+        assertFalse(event.isCanceled());
     }
 
     @Test

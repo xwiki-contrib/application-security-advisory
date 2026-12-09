@@ -33,6 +33,7 @@ import javax.inject.Provider;
 import javax.inject.Singleton;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.metaeffekt.core.security.cvss.CvssVector;
 import org.slf4j.Logger;
@@ -480,14 +481,22 @@ public class DefaultSecurityAdvisoriesManager implements SecurityAdvisoriesManag
      * The entries whose advisory link is wrong cannot be matched with their advisory: warn when one of them might hold
      * the advisory imported in a new entry, so that an administrator can merge them.
      */
-    private void warnAboutLikelyDuplicates(SecurityAdvisory securityAdvisory) throws SecurityAdvisoryException
+    /**
+     * The likely duplicates are only reported: failing to look for them must not stop the import.
+     */
+    private void warnAboutLikelyDuplicates(SecurityAdvisory securityAdvisory)
     {
-        List<DocumentReference> likelyDuplicates = this.advisoryLinkChecker.getLikelyDuplicates(
-            securityAdvisory.getHolderReference(), securityAdvisory.getTitle(), securityAdvisory.getAdvisoryLink());
-        if (!likelyDuplicates.isEmpty()) {
-            this.logger.warn("The advisory [{}] is imported in the new entry [{}], but it might already be held by "
-                + "{}, whose advisory link doesn't identify it: they should be merged.",
-                securityAdvisory.getAdvisoryLink(), securityAdvisory.getHolderReference(), likelyDuplicates);
+        try {
+            List<DocumentReference> likelyDuplicates = this.advisoryLinkChecker.getLikelyDuplicates(
+                securityAdvisory.getHolderReference(), securityAdvisory.getTitle(), securityAdvisory.getAdvisoryLink());
+            if (!likelyDuplicates.isEmpty()) {
+                this.logger.warn("The advisory [{}] is imported in the new entry [{}], but it might already be held by "
+                    + "{}, whose advisory link doesn't identify it: they should be merged.",
+                    securityAdvisory.getAdvisoryLink(), securityAdvisory.getHolderReference(), likelyDuplicates);
+            }
+        } catch (SecurityAdvisoryException e) {
+            this.logger.warn("Failed to look for the entries that might already hold the advisory [{}]: [{}].",
+                securityAdvisory.getAdvisoryLink(), ExceptionUtils.getRootCauseMessage(e));
         }
     }
 
@@ -679,14 +688,27 @@ public class DefaultSecurityAdvisoriesManager implements SecurityAdvisoriesManag
             result = findExistingAdvisoryByGhsaId(externalAdvisoryURL);
         }
         if (result.isPresent()) {
-            List<DocumentReference> duplicates =
-                this.advisoryLinkChecker.getDuplicates(result.get().getHolderReference(), externalAdvisoryURL);
-            if (!duplicates.isEmpty()) {
-                this.logger.warn("The advisory [{}] imported in [{}] is also held by {}: they should be merged.",
-                    externalAdvisoryURL, result.get().getHolderReference(), duplicates);
-            }
+            warnAboutDuplicates(result.get().getHolderReference(), externalAdvisoryURL);
         }
         return result;
+    }
+
+    /**
+     * The duplicates are only reported: failing to look for them must not stop the import.
+     */
+    private void warnAboutDuplicates(DocumentReference holderReference, String externalAdvisoryURL)
+    {
+        try {
+            List<DocumentReference> duplicates =
+                this.advisoryLinkChecker.getDuplicates(holderReference, externalAdvisoryURL);
+            if (!duplicates.isEmpty()) {
+                this.logger.warn("The advisory [{}] imported in [{}] is also held by {}: they should be merged.",
+                    externalAdvisoryURL, holderReference, duplicates);
+            }
+        } catch (SecurityAdvisoryException e) {
+            this.logger.warn("Failed to look for the other entries holding the advisory [{}]: [{}].",
+                externalAdvisoryURL, ExceptionUtils.getRootCauseMessage(e));
+        }
     }
 
     /**

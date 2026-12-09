@@ -64,6 +64,9 @@ class AdvisoryLinksCheckJobTest
         when(this.advisoryLinkChecker.getEntriesWithoutAdvisoryLink()).thenReturn(List.of(withoutLink));
         when(this.advisoryLinkChecker.getDuplicatedAdvisories())
             .thenReturn(Map.of("GHSA-dddd-eeee-ffff", List.of(firstCopy, secondCopy)));
+        DocumentReference sameTitle = new DocumentReference("xwiki", SECURITY_SPACE, "entry5");
+        when(this.advisoryLinkChecker.getLikelyDuplicatedEntries())
+            .thenReturn(Map.of("Advisory title", List.of(withoutLink, sameTitle)));
 
         this.job.runInternal();
 
@@ -72,7 +75,11 @@ class AdvisoryLinksCheckJobTest
         assertEquals("The advisory [GHSA-dddd-eeee-ffff] is held by several entries: "
             + "[xwiki:SecurityAdvisoryApplication.DisclosedEntries.entry3, "
             + "xwiki:SecurityAdvisoryApplication.DisclosedEntries.entry4].", this.logCapture.getMessage(1));
-        assertEquals("Found [1] entries whose advisory link does not point to a GitHub advisory, and [1] advisories "
-            + "held by several entries.", this.logCapture.getMessage(2));
+        assertEquals("The entries [xwiki:SecurityAdvisoryApplication.SecurityEntries.entry1, "
+            + "xwiki:SecurityAdvisoryApplication.SecurityEntries.entry5] have the same title [Advisory title] and "
+            + "might hold the same advisory.", this.logCapture.getMessage(2));
+        assertEquals("Found [1] entries whose advisory link does not point to a GitHub advisory, [1] advisories held "
+            + "by several entries, and [1] titles shared by entries that might hold the same advisory.",
+            this.logCapture.getMessage(3));
     }
 }

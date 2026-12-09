@@ -26,7 +26,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -35,7 +34,6 @@ import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
-import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.contrib.securityadvisory.internal.SecurityAdvisoryApplicationClassMandatoryDocumentInitializer;
@@ -67,8 +65,9 @@ import jakarta.inject.Singleton;
  * discarding is a way to get rid of one.
  * <p>
  * The lookups about a single entry or advisory only query the entries that might match it, since they're performed on
- * each import and on each save changing an advisory link. Only {@link #getDuplicatedAdvisories()} and
- * {@link #getEntriesWithoutAdvisoryLink()} go through all the entries, from a job started by an administrator.
+ * each import and on each save changing an advisory link. Only {@link #getDuplicatedAdvisories()},
+ * {@link #getEntriesWithoutAdvisoryLink()} and {@link #getLikelyDuplicatedEntries()} go through all the entries, from a
+ * job started by an administrator.
  *
  * @version $Id$
  * @since 2.3.3
@@ -112,8 +111,9 @@ public class AdvisoryLinkChecker
     @Named("compactwiki")
     private EntityReferenceSerializer<String> entityReferenceSerializer;
 
+    // The publisher looks for the duplicates of the advisories it publishes: it's provided lazily to break the cycle.
     @Inject
-    private SecurityAdvisoryConfiguration configuration;
+    private Provider<DisclosedAdvisoryPublisher> disclosedAdvisoryPublisherProvider;
 
     @Inject
     private Provider<XWikiContext> contextProvider;
@@ -237,8 +237,7 @@ public class AdvisoryLinkChecker
             return List.of();
         }
         boolean identified = getGhsaId(reference, link).isPresent();
-        List<Entry> candidates = queryEntries(TITLE_ENTRIES_CONDITION,
-            Map.of("title", title.trim().toLowerCase(Locale.ROOT)));
+        List<Entry> candidates = queryEntries(TITLE_ENTRIES_CONDITION, Map.of("title", normalizeTitle(title)));
         return filterActive(candidates).stream()
             .filter(entry -> !entry.isDiscarded() && !(identified && entry.ghsaId().isPresent())
                 && !isSameEntry(entry.reference(), reference))
@@ -286,6 +285,37 @@ public class AdvisoryLinkChecker
     }
 
     /**
+     * Go through all the entries of the current wiki, to find the entries that might hold the same advisory although
+     * they cannot be matched, as {@link #getLikelyDuplicates(DocumentReference, String, String)} does for one entry.
+     *
+     * @return the titles shared by several active entries, not discarded, the advisory of one of them at least not
+     *     being identified, with these entries, ordered by title
+     * @throws SecurityAdvisoryException in case of problem to query the entries
+     */
+    public Map<String, List<DocumentReference>> getLikelyDuplicatedEntries() throws SecurityAdvisoryException
+    {
+        Map<String, List<Entry>> entriesByTitle = new LinkedHashMap<>();
+        getAllActiveEntries().stream()
+            .filter(entry -> !entry.isDiscarded() && StringUtils.isNotBlank(entry.title()))
+            .sorted(Comparator.comparing(entry -> normalizeTitle(entry.title())))
+            .forEach(entry -> entriesByTitle.computeIfAbsent(normalizeTitle(entry.title()), key -> new ArrayList<>())
+                .add(entry));
+        Map<String, List<DocumentReference>> result = new LinkedHashMap<>();
+        entriesByTitle.values().forEach(entries -> {
+            List<DocumentReference> references = entries.stream().map(Entry::reference).toList();
+            if (entries.stream().anyMatch(entry -> entry.ghsaId().isEmpty()) && hasDistinctEntries(references)) {
+                result.put(entries.get(0).title().trim(), references);
+            }
+        });
+        return result;
+    }
+
+    private static String normalizeTitle(String title)
+    {
+        return title.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /**
      * @return {@code true} if the given entries hold more than an entry and the page it's published to
      */
     private boolean hasDistinctEntries(List<DocumentReference> references)
@@ -310,9 +340,7 @@ public class AdvisoryLinkChecker
      */
     private boolean isPublication(DocumentReference original, DocumentReference published)
     {
-        return original.getName().equals(published.getName())
-            && Objects.equals(published.getLastSpaceReference(), this.configuration.getPublicDataSpace())
-            && original.getWikiReference().equals(published.getWikiReference());
+        return this.disclosedAdvisoryPublisherProvider.get().getPublicReference(original).equals(published);
     }
 
     /**
@@ -337,12 +365,11 @@ public class AdvisoryLinkChecker
     private List<Entry> filterActive(List<Entry> entries) throws SecurityAdvisoryException
     {
         XWikiContext context = this.contextProvider.get();
+        DisclosedAdvisoryPublisher publisher = this.disclosedAdvisoryPublisherProvider.get();
         List<Entry> result = new ArrayList<>();
         for (Entry entry : entries) {
             try {
-                if (context.getWiki().getDocument(entry.reference(), context)
-                    .getXObject(DisclosedAdvisoryPublisher.REDIRECT_CLASS_REFERENCE) == null)
-                {
+                if (!publisher.isPublishedOriginal(context.getWiki().getDocument(entry.reference(), context))) {
                     result.add(entry);
                 }
             } catch (XWikiException e) {

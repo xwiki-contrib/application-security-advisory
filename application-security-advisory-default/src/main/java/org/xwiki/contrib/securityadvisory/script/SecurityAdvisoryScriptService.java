@@ -126,6 +126,9 @@ public class SecurityAdvisoryScriptService implements ScriptService
     private AdvisoryLinksCheckJobManager advisoryLinksCheckJobManager;
 
     @Inject
+    private AdvisoryLinkChecker advisoryLinkChecker;
+
+    @Inject
     private AuthorizationManager authorizationManager;
 
     @Inject
@@ -466,8 +469,8 @@ public class SecurityAdvisoryScriptService implements ScriptService
 
     /**
      * @param advisoryLink the advisory link of a security entry
-     * @return {@code true} if the link points to a GitHub advisory, so that the entry can be matched with its advisory
-     *     when it's imported
+     * @return {@code true} if the link points to a GitHub advisory; otherwise the entry can be matched with its
+     *     advisory when it's imported only if it's named after the advisory's GHSA identifier
      * @since 2.3.3
      */
     public boolean isAdvisoryLink(String advisoryLink)
@@ -476,20 +479,49 @@ public class SecurityAdvisoryScriptService implements ScriptService
     }
 
     /**
+     * Look for the other entries holding the same advisory as the given one, which prevent it from being disclosed
+     * until they're merged with it. Only the entries the current user can view are returned. The entries are queried:
+     * call it when disclosing the advisory, not on each display of the entry.
+     *
+     * @param advisoryReference the reference of the advisory
+     * @return the other entries holding the same advisory that the current user can view, or an empty list if the
+     *     current user cannot view the advisory
+     * @throws SecurityAdvisoryException in case of problem to load the advisory or to query the entries
+     * @since 2.3.3
+     */
+    public List<DocumentReference> getDuplicates(DocumentReference advisoryReference) throws SecurityAdvisoryException
+    {
+        List<DocumentReference> result = Collections.emptyList();
+        if (this.authorization.hasAccess(Right.VIEW, advisoryReference)) {
+            Optional<SecurityAdvisory> advisoryOpt = this.securityAdvisoriesManager.loadAdvisory(advisoryReference);
+            if (advisoryOpt.isPresent()) {
+                String advisoryLink = advisoryOpt.get().getAdvisoryLink();
+                result = this.advisoryLinkChecker.getDuplicates(advisoryReference, advisoryLink).stream()
+                    .filter(duplicate -> this.authorization.hasAccess(Right.VIEW, duplicate))
+                    .toList();
+            }
+        }
+        return result;
+    }
+
+    /**
      * Start a background job going through all the security entries of the wiki, to report in its log the entries
      * whose advisory link does not point to a GitHub advisory and the advisories held by several entries. If such a
      * job is already running, its status is returned instead. Only wiki administrators can start it, from a script
-     * written by a wiki administrator.
+     * written by a wiki administrator that didn't drop its permissions.
      *
      * @return the status of the started job, or of the running one
      * @throws AccessDeniedException if the current user or the author of the calling script is not a wiki
-     *     administrator
+     *     administrator, or if the calling script dropped its permissions
      * @throws JobException in case of problem to start the job
      * @since 2.3.3
      */
     public JobStatus startAdvisoryLinksCheck() throws AccessDeniedException, JobException
     {
         XWikiContext context = this.contextProvider.get();
+        if (context.hasDroppedPermissions()) {
+            throw new AccessDeniedException(Right.ADMIN, context.getUserReference(), context.getWikiReference());
+        }
         this.authorization.checkAccess(Right.ADMIN, context.getWikiReference());
         this.authorizationManager.checkAccess(Right.ADMIN, context.getAuthorReference(), context.getWikiReference());
         return this.advisoryLinksCheckJobManager.startCheck();
@@ -497,16 +529,17 @@ public class SecurityAdvisoryScriptService implements ScriptService
 
     /**
      * The log of the check lists security entries, so only wiki administrators can get it, from a script written by a
-     * wiki administrator.
+     * wiki administrator that didn't drop its permissions.
      *
      * @return the status of the currently running or last executed check of the advisory links, or {@code null} if it
-     *     has never been run, or if the current user or the author of the calling script is not a wiki administrator
+     *     has never been run, or if the current user or the author of the calling script is not a wiki administrator,
+     *     or if the calling script dropped its permissions
      * @since 2.3.3
      */
     public JobStatus getAdvisoryLinksCheckStatus()
     {
         XWikiContext context = this.contextProvider.get();
-        if (!this.authorization.hasAccess(Right.ADMIN, context.getWikiReference())
+        if (context.hasDroppedPermissions() || !this.authorization.hasAccess(Right.ADMIN, context.getWikiReference())
             || !this.authorizationManager.hasAccess(Right.ADMIN, context.getAuthorReference(),
                 context.getWikiReference()))
         {

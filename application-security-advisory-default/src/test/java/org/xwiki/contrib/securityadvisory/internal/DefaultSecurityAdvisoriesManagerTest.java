@@ -30,6 +30,7 @@ import org.mockito.InOrder;
 import org.xwiki.bridge.event.DocumentCreatedEvent;
 import org.xwiki.contrib.securityadvisory.ExternalUser;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
+import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportedEvent;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportingEvent;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryStateChangedEvent;
@@ -87,7 +88,8 @@ class DefaultSecurityAdvisoriesManagerTest
     private static final List<ExternalUser> EXTERNAL_USERS =
         List.of(new ExternalUser("github", "42", "reporter"), new ExternalUser("github", "1478232", "surli"));
 
-    private static final String ADVISORY_LINK = "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-dddd-eeee-ffff";
+    private static final String ADVISORY_LINK =
+        "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-dddd-eeee-ffff";
 
     @InjectMockComponents
     private DefaultSecurityAdvisoriesManager manager;
@@ -361,7 +363,7 @@ class DefaultSecurityAdvisoriesManagerTest
     }
 
     @Test
-    void importUpdatesTheEntryHoldingTheAdvisoryUnderAnotherLink() throws Exception
+    void findExistingAdvisoryFindsTheEntryHoldingTheAdvisoryUnderAnotherLink() throws Exception
     {
         DocumentReference manualReference = new DocumentReference("xwiki",
             List.of("SecurityAdvisoryApplication", "SecurityEntries"), "manual-entry");
@@ -378,7 +380,6 @@ class DefaultSecurityAdvisoriesManagerTest
         assertEquals(manualReference, existing.get().getHolderReference());
         assertEquals("The advisory [" + ADVISORY_LINK + "] is imported in [" + manualReference + "], whose advisory "
             + "link [" + ADVISORY_LINK + "/] doesn't match it exactly.", this.logCapture.getMessage(0));
-
     }
 
     @Test
@@ -433,8 +434,10 @@ class DefaultSecurityAdvisoriesManagerTest
             .thenReturn(List.of(ADVISORY_REFERENCE, PUBLIC_REFERENCE));
         when(this.publisher.isInPublicDataSpace(PUBLIC_REFERENCE)).thenReturn(true);
 
-        assertEquals(PUBLIC_REFERENCE, this.manager.findExistingAdvisory(ADVISORY_LINK + "/").get().getHolderReference());
-        assertTrue(this.logCapture.getMessage(0).contains("is imported in [" + PUBLIC_REFERENCE + "]"));
+        assertEquals(PUBLIC_REFERENCE,
+            this.manager.findExistingAdvisory(ADVISORY_LINK + "/").get().getHolderReference());
+        assertEquals("The advisory [" + ADVISORY_LINK + "/] is imported in [" + PUBLIC_REFERENCE + "], whose advisory "
+            + "link [" + ADVISORY_LINK + "] doesn't match it exactly.", this.logCapture.getMessage(0));
     }
 
     @Test
@@ -451,6 +454,27 @@ class DefaultSecurityAdvisoriesManagerTest
             (XWikiDocument document) -> ADVISORY_REFERENCE.equals(document.getDocumentReference())))).thenReturn(true);
 
         assertEquals(otherReference, this.manager.findExistingAdvisory(ADVISORY_LINK + "/").get().getHolderReference());
-        assertTrue(this.logCapture.getMessage(0).contains("is imported in [" + otherReference + "]"));
+        assertEquals("The advisory [" + ADVISORY_LINK + "/] is imported in [" + otherReference + "], whose advisory "
+            + "link [" + ADVISORY_LINK + "] doesn't match it exactly.", this.logCapture.getMessage(0));
+    }
+
+    @Test
+    void importGoesOnWhenTheDuplicatesCannotBeLookedFor() throws Exception
+    {
+        when(this.advisoryLinkChecker.getDuplicates(any(), any()))
+            .thenThrow(new SecurityAdvisoryException("Query failed"));
+        when(this.advisoryLinkChecker.getLikelyDuplicates(any(), any(), any()))
+            .thenThrow(new SecurityAdvisoryException("Query failed"));
+
+        // The duplicates are only reported: a new advisory is still written, and an existing one still found.
+        this.manager.writeAdvisory(importedAdvisory());
+        assertFalse(this.oldcore.getSpyXWiki().getDocument(ADVISORY_REFERENCE, this.oldcore.getXWikiContext()).isNew());
+        mockExactLinkQuery(List.of("xwiki:SecurityAdvisoryApplication.SecurityEntries.GHSA-test"));
+        assertEquals(ADVISORY_REFERENCE, this.manager.findExistingAdvisory(ADVISORY_LINK).get().getHolderReference());
+
+        assertEquals("Failed to look for the entries that might already hold the advisory [" + ADVISORY_LINK + "]: "
+            + "[SecurityAdvisoryException: Query failed].", this.logCapture.getMessage(0));
+        assertEquals("Failed to look for the other entries holding the advisory [" + ADVISORY_LINK + "]: "
+            + "[SecurityAdvisoryException: Query failed].", this.logCapture.getMessage(1));
     }
 }

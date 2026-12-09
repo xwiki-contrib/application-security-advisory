@@ -28,6 +28,7 @@ import org.xwiki.contrib.securityadvisory.ExternalUser;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
+import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinkChecker;
 import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinksCheckJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoriesPublicationJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
@@ -116,6 +117,9 @@ class SecurityAdvisoryScriptServiceTest
 
     @MockComponent
     private AdvisoryLinksCheckJobManager advisoryLinksCheckJobManager;
+
+    @MockComponent
+    private AdvisoryLinkChecker advisoryLinkChecker;
 
     @MockComponent
     @Named("document")
@@ -321,6 +325,10 @@ class SecurityAdvisoryScriptServiceTest
     @Test
     void startAdvisoryLinksCheckRequiresAdminUser() throws Exception
     {
+        // A simple user views a page whose script was written by an administrator.
+        setScriptAuthor(ADMIN_DOCUMENT);
+        when(this.oldcore.getMockAuthorizationManager().hasAccess(Right.ADMIN, ADMIN_DOCUMENT, this.wikiReference))
+            .thenReturn(true);
         doThrow(AccessDeniedException.class).when(this.authorization).checkAccess(Right.ADMIN, this.wikiReference);
         JobStatus jobStatus = mock(JobStatus.class);
         when(this.advisoryLinksCheckJobManager.getCheckStatus()).thenReturn(jobStatus);
@@ -344,6 +352,40 @@ class SecurityAdvisoryScriptServiceTest
         assertThrows(AccessDeniedException.class, () -> this.scriptService.startAdvisoryLinksCheck());
         assertNull(this.scriptService.getAdvisoryLinksCheckStatus());
         verify(this.advisoryLinksCheckJobManager, never()).startCheck();
+    }
+
+    @Test
+    void startAdvisoryLinksCheckRefusesDroppedPermissions() throws Exception
+    {
+        setScriptAuthor(ADMIN_DOCUMENT);
+        when(this.oldcore.getMockAuthorizationManager().hasAccess(Right.ADMIN, ADMIN_DOCUMENT, this.wikiReference))
+            .thenReturn(true);
+        when(this.authorization.hasAccess(Right.ADMIN, this.wikiReference)).thenReturn(true);
+        JobStatus jobStatus = mock(JobStatus.class);
+        when(this.advisoryLinksCheckJobManager.getCheckStatus()).thenReturn(jobStatus);
+        this.oldcore.getXWikiContext().dropPermissions();
+
+        assertThrows(AccessDeniedException.class, () -> this.scriptService.startAdvisoryLinksCheck());
+        assertNull(this.scriptService.getAdvisoryLinksCheckStatus());
+        verify(this.advisoryLinksCheckJobManager, never()).startCheck();
+    }
+
+    @Test
+    void getDuplicates() throws Exception
+    {
+        String link = "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-aaaa-bbbb-cccc";
+        this.advisory.setAdvisoryLink(link);
+        DocumentReference hidden =
+            new DocumentReference("xwiki", List.of("SecurityAdvisoryApplication", "SecurityEntries"), "hidden");
+        when(this.advisoryLinkChecker.getDuplicates(ADVISORY_REFERENCE, link))
+            .thenReturn(List.of(OTHER_REFERENCE, hidden));
+        when(this.authorization.hasAccess(Right.VIEW, OTHER_REFERENCE)).thenReturn(true);
+
+        assertEquals(List.of(), this.scriptService.getDuplicates(ADVISORY_REFERENCE));
+
+        // Only the duplicates the user can view are named.
+        when(this.authorization.hasAccess(Right.VIEW, ADVISORY_REFERENCE)).thenReturn(true);
+        assertEquals(List.of(OTHER_REFERENCE), this.scriptService.getDuplicates(ADVISORY_REFERENCE));
     }
 
     @Test

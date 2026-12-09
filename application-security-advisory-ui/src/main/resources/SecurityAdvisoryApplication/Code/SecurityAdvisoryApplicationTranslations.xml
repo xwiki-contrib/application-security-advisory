@@ -185,7 +185,7 @@ securityadvisoryapplication.admin.publishDisclosed.finish.success=The disclosed 
 securityadvisoryapplication.admin.publishDisclosed.finish.error=An error occurred while publishing some disclosed advisories. See the log below for details.
 securityadvisoryapplication.admin.advisoryLinks.heading=Advisory links
 securityadvisoryapplication.admin.advisoryLinks.summary=Check the advisory links of the existing entries
-securityadvisoryapplication.admin.advisoryLinks.description=The importer matches a security entry with its GitHub advisory through the advisory link of the entry, or its page name. When neither identifies the advisory, the importer cannot find the entry and creates a second one for the same advisory. An advisory held by several entries is disclosed once per entry, and cannot be published until its entries are merged into one. The new entries are checked when they are created: this check goes once through the existing entries, and lists in its log the entries whose advisory link does not point to a GitHub advisory, and the advisories held by several entries. It runs as a background job.
+securityadvisoryapplication.admin.advisoryLinks.description=The importer matches a security entry with its GitHub advisory through the advisory link of the entry, or its page name. When neither identifies the advisory, the importer cannot find the entry and creates a second one for the same advisory. An advisory held by several entries is disclosed once per entry, and cannot be published until its entries are merged into one. The new entries are checked when they are created: this check goes once through the existing entries, and lists in its log the entries whose advisory link does not point to a GitHub advisory, the advisories held by several entries, and the entries sharing a title when the advisory of one of them cannot be identified. It runs as a background job.
 securityadvisoryapplication.admin.advisoryLinks.button=Check the advisory links
 securityadvisoryapplication.admin.advisoryLinks.finish.success=The advisory links have been checked. See the log below for the entries to fix.
 securityadvisoryapplication.admin.advisoryLinks.finish.error=An error occurred while checking the advisory links. See the log below for details.
@@ -204,7 +204,8 @@ securityadvisoryapplication.sheet.unmappedUsers.link=Link to this user
 securityadvisoryapplication.sheet.unmappedUsers.ignore=Ignore
 securityadvisoryapplication.sheet.unmappedUsers.ignore.hint=Ignore this GitHub user: it will no longer be proposed for mapping on any advisory, e.g. because it is an external reporter without an XWiki account. This can be undone from the Security Advisory administration.
 securityadvisoryapplication.sheet.unmappedUsers.askAdmin=Ask an administrator to link one of these GitHub users to an XWiki user, or set the assignee by hand.
-securityadvisoryapplication.sheet.advisoryLink.invalid=The advisory link of this entry does not point to a GitHub advisory: the importer might not match this entry with its advisory, and then create another entry for it. Set the link to the URL of the GitHub advisory.
+securityadvisoryapplication.sheet.advisoryLink.invalid=The advisory link of this entry does not point to a GitHub advisory: unless the page is named after the GHSA identifier of its advisory, the importer cannot match this entry with its advisory, and creates another entry for it. Set the link to the URL of the GitHub advisory.
+securityadvisoryapplication.sheet.disclose.duplicates=This advisory cannot be disclosed: it is also held by {0}. Merge these entries into this one, or discard them, before disclosing it.
 
 # Deprecated keys
 securityadvisoryapplication.dataSpace.title=Data

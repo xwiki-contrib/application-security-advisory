@@ -30,7 +30,10 @@ import org.xwiki.job.JobExecutor;
 import org.xwiki.job.JobStatusStore;
 import org.xwiki.job.event.status.JobStatus;
 
+import com.xpn.xwiki.XWikiContext;
+
 import jakarta.inject.Inject;
+import jakarta.inject.Provider;
 import jakarta.inject.Singleton;
 
 /**
@@ -43,7 +46,9 @@ import jakarta.inject.Singleton;
 @Singleton
 public class AdvisoryLinksCheckJobManager
 {
-    private static final List<String> JOB_ID = List.of("securityadvisory", "advisorylinkscheck");
+    private static final String JOB_ID_PREFIX = "securityadvisory";
+
+    private static final String JOB_ID_TYPE = "advisorylinkscheck";
 
     // The entries are looked for in the current wiki.
     private static final List<String> CONTEXT_ENTRIES = List.of("wiki");
@@ -57,33 +62,47 @@ public class AdvisoryLinksCheckJobManager
     @Inject
     private ContextStoreManager contextStoreManager;
 
+    @Inject
+    private Provider<XWikiContext> contextProvider;
+
     /**
-     * Start a job checking the advisory links of all the entries. If such a job is already running, its status is
-     * returned instead.
+     * Start a job checking the advisory links of all the entries of the current wiki. If such a job is already running
+     * for this wiki, its status is returned instead.
      *
      * @return the status of the started job, or of the running one
      * @throws JobException in case of problem to start the job
      */
     public JobStatus startCheck() throws JobException
     {
-        Job runningJob = this.jobExecutor.getJob(JOB_ID);
+        List<String> jobId = getJobId();
+        Job runningJob = this.jobExecutor.getJob(jobId);
         if (runningJob != null) {
             return runningJob.getStatus();
         }
         try {
             return this.jobExecutor.execute(AdvisoryLinksCheckJob.JOBTYPE,
-                new AdvisoryLinksCheckRequest(JOB_ID, this.contextStoreManager.save(CONTEXT_ENTRIES))).getStatus();
+                new AdvisoryLinksCheckRequest(jobId, this.contextStoreManager.save(CONTEXT_ENTRIES))).getStatus();
         } catch (ComponentLookupException e) {
             throw new JobException("Failed to save the context of the check of the advisory links", e);
         }
     }
 
     /**
-     * @return the status of the currently running or last executed check, or {@code null} if it has never been run
+     * @return the status of the currently running or last executed check of the current wiki, or {@code null} if it
+     *     has never been run
      */
     public JobStatus getCheckStatus()
     {
-        Job job = this.jobExecutor.getJob(JOB_ID);
-        return (job != null) ? job.getStatus() : this.jobStatusStore.getJobStatus(JOB_ID);
+        List<String> jobId = getJobId();
+        Job job = this.jobExecutor.getJob(jobId);
+        return (job != null) ? job.getStatus() : this.jobStatusStore.getJobStatus(jobId);
+    }
+
+    /**
+     * The job id holds the wiki, since each wiki has its own entries, and its own administrators.
+     */
+    private List<String> getJobId()
+    {
+        return List.of(JOB_ID_PREFIX, JOB_ID_TYPE, this.contextProvider.get().getWikiId());
     }
 }
