@@ -424,23 +424,6 @@ class DefaultSecurityAdvisoriesManagerTest
     }
 
     @Test
-    void findExistingAdvisoryPrefersThePublishedPage() throws Exception
-    {
-        // The publication of the advisory failed half-way: the original has no redirect.
-        createAdvisory(ADVISORY_REFERENCE, "DISCLOSABLE");
-        createAdvisory(PUBLIC_REFERENCE, "DISCLOSED");
-        mockExactLinkQuery(List.of());
-        when(this.advisoryLinkChecker.getEntries("GHSA-dddd-eeee-ffff"))
-            .thenReturn(List.of(ADVISORY_REFERENCE, PUBLIC_REFERENCE));
-        when(this.publisher.isInPublicDataSpace(PUBLIC_REFERENCE)).thenReturn(true);
-
-        assertEquals(PUBLIC_REFERENCE,
-            this.manager.findExistingAdvisory(ADVISORY_LINK + "/").get().getHolderReference());
-        assertEquals("The advisory [" + ADVISORY_LINK + "/] is imported in [" + PUBLIC_REFERENCE + "], whose advisory "
-            + "link [" + ADVISORY_LINK + "] doesn't match it exactly.", this.logCapture.getMessage(0));
-    }
-
-    @Test
     void findExistingAdvisorySkipsThePublishedOriginals() throws Exception
     {
         DocumentReference otherReference = new DocumentReference("xwiki",

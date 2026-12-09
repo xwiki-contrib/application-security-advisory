@@ -102,8 +102,14 @@
 #end
 ## Warn when the advisory link doesn't identify the advisory: unless the page is named after its GHSA identifier, the
 ## importer cannot match this entry with its advisory, and would then create another entry for it.
+## Only the editors of an entry can fix its link. A blank link is not reported: the GitHub advisory might not exist yet,
+## and the administration check lists the entries without link anyway. The disclosed and discarded entries are not
+## imported any longer.
 #macro (_displayAdvisoryLinkWarning)
-  #if (!$services.securityadvisory.isAdvisoryLink("$!object.getValue('advisoryLink')"))
+  #set ($advisoryLink = "$!object.getValue('advisoryLink')")
+  #set ($advisoryStatus = "$!object.getValue('status')")
+  #if ($hasEdit &amp;&amp; $advisoryStatus != 'DISCLOSED' &amp;&amp; $advisoryStatus != 'DISCARDED'
+    &amp;&amp; "$advisoryLink.trim()" != '' &amp;&amp; !$services.securityadvisory.isGitHubAdvisoryLink($advisoryLink))
     &lt;div class="box warningmessage securityadvisory-invalid-link"&gt;
       $escapetool.xml($services.localization.render('securityadvisoryapplication.sheet.advisoryLink.invalid'))
     &lt;/div&gt;
@@ -114,27 +120,31 @@
    ## Disclosing an advisory publishes it in the disclosed entries space, which requires edit right on that space.
    #if ($request.get('status') == 'DISCLOSED')
      #if ($services.securityadvisory.canDisclose($doc.documentReference))
-       ## An advisory held by several entries cannot be published: name the entries to merge. They're only looked for
-       ## when disclosing, since it requires a query.
-       #set ($duplicates = $services.securityadvisory.getDuplicates($doc.documentReference))
-       #if ($duplicates.isEmpty())
-         #set ($discard = $services.securityadvisory.setStatus($doc, 'DISCLOSED'))
+       ## An advisory held by several entries cannot be published: name the entries to merge that the user can view.
+       ## They're only looked for when disclosing, since it requires a query.
+       #if (!$services.securityadvisory.hasDuplicates($doc.documentReference))
+         #set ($discard = $services.securityadvisory.setStatus($doc.documentReference, 'DISCLOSED'))
          #set ($publicReference = $services.securityadvisory.getPublicReference($doc.documentReference))
          #jsonResponse({'success': 'true', 'url': $xwiki.getURL($publicReference)})
        #else
          #set ($duplicateNames = [])
-         #foreach ($duplicate in $duplicates)
+         #foreach ($duplicate in $services.securityadvisory.getDuplicates($doc.documentReference))
            #set ($discard = $duplicateNames.add($services.model.serialize($duplicate, 'local')))
          #end
-         #set ($message = $services.localization.render('securityadvisoryapplication.sheet.disclose.duplicates',
-           [$stringtool.join($duplicateNames, ', ')]))
+         #if ($duplicateNames.isEmpty())
+           #set ($message = $services.localization.render(
+             'securityadvisoryapplication.sheet.disclose.hiddenDuplicates'))
+         #else
+           #set ($message = $services.localization.render('securityadvisoryapplication.sheet.disclose.duplicates',
+             [$stringtool.join($duplicateNames, ', ')]))
+         #end
          #jsonResponse({'success': false, 'message': $message})
        #end
      #else
        #set ($discard = $response.sendError(403, 'You are not allowed to disclose this advisory.'))
      #end
    #else
-     #set ($discard = $services.securityadvisory.setStatus($doc, $request.get('status')))
+     #set ($discard = $services.securityadvisory.setStatus($doc.documentReference, $request.get('status')))
      #jsonResponse({'success': 'true'})
    #end
   #else

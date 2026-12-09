@@ -66,8 +66,8 @@ import jakarta.inject.Singleton;
  * <p>
  * The lookups about a single entry or advisory only query the entries that might match it, since they're performed on
  * each import and on each save changing an advisory link. Only {@link #getDuplicatedAdvisories()},
- * {@link #getEntriesWithoutAdvisoryLink()} and {@link #getLikelyDuplicatedEntries()} go through all the entries, from a
- * job started by an administrator.
+ * {@link #getEntriesWithoutGitHubAdvisoryLink()} and {@link #getLikelyDuplicatedEntries()} go through all the entries,
+ * from a job started by an administrator.
  *
  * @version $Id$
  * @since 2.3.3
@@ -158,7 +158,7 @@ public class AdvisoryLinkChecker
      * @return {@code true} if the link points to a GitHub advisory, so that the entry holding it can be matched with
      *     its advisory when importing it
      */
-    public static boolean isAdvisoryLink(String link)
+    public static boolean isGitHubAdvisoryLink(String link)
     {
         return getGhsaId(link).isPresent();
     }
@@ -184,7 +184,9 @@ public class AdvisoryLinkChecker
 
     /**
      * @param ghsaId the GHSA identifier of an advisory
-     * @return the active entries holding this advisory, the discarded ones last
+     * @return the active entries holding this advisory, the discarded ones last and, among the others, the pages in the
+     *     public data space first, since a published page is the one kept up to date when its original lost its
+     *     redirect
      * @throws SecurityAdvisoryException in case of problem to query or load the entries
      */
     public List<DocumentReference> getEntries(String ghsaId) throws SecurityAdvisoryException
@@ -193,7 +195,8 @@ public class AdvisoryLinkChecker
             return List.of();
         }
         return getAdvisoryEntries(normalize(ghsaId)).stream()
-            .sorted(Comparator.comparing(Entry::isDiscarded))
+            .sorted(Comparator.comparing(Entry::isDiscarded).thenComparing(
+                entry -> !this.disclosedAdvisoryPublisherProvider.get().isInPublicDataSpace(entry.reference())))
             .map(Entry::reference)
             .toList();
     }
@@ -276,10 +279,10 @@ public class AdvisoryLinkChecker
      *     entries without advisory link
      * @throws SecurityAdvisoryException in case of problem to query the entries
      */
-    public List<DocumentReference> getEntriesWithoutAdvisoryLink() throws SecurityAdvisoryException
+    public List<DocumentReference> getEntriesWithoutGitHubAdvisoryLink() throws SecurityAdvisoryException
     {
         return getAllActiveEntries().stream()
-            .filter(entry -> !entry.isDiscarded() && !isAdvisoryLink(entry.link()))
+            .filter(entry -> !entry.isDiscarded() && !isGitHubAdvisoryLink(entry.link()))
             .map(Entry::reference)
             .toList();
     }

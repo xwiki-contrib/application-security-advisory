@@ -34,7 +34,8 @@ import jakarta.inject.Named;
 
 /**
  * Job going once through all the security entries of the wiki to report, in its log, the entries that the importer
- * cannot match with their advisory and the advisories held by several entries, so that an administrator can fix them.
+ * cannot match with their advisory, the advisories held by several entries, and the titles shared by entries that might
+ * hold the same advisory, so that an administrator can fix them.
  * The new entries are checked when they're created instead: see {@link AdvisoryLinkListener} and the importer.
  *
  * @version $Id$
@@ -71,7 +72,7 @@ public class AdvisoryLinksCheckJob
     @Override
     protected void runInternal() throws Exception
     {
-        List<DocumentReference> entriesWithoutLink = this.advisoryLinkChecker.getEntriesWithoutAdvisoryLink();
+        List<DocumentReference> entriesWithoutLink = this.advisoryLinkChecker.getEntriesWithoutGitHubAdvisoryLink();
         for (DocumentReference entry : entriesWithoutLink) {
             this.logger.warn("The advisory link of the entry [{}] does not point to a GitHub advisory.", entry);
         }

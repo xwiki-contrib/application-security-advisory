@@ -61,7 +61,7 @@ class AdvisoryLinksCheckJobTest
         DocumentReference withoutLink = new DocumentReference("xwiki", SECURITY_SPACE, "entry1");
         DocumentReference firstCopy = new DocumentReference("xwiki", PUBLIC_SPACE, "entry3");
         DocumentReference secondCopy = new DocumentReference("xwiki", PUBLIC_SPACE, "entry4");
-        when(this.advisoryLinkChecker.getEntriesWithoutAdvisoryLink()).thenReturn(List.of(withoutLink));
+        when(this.advisoryLinkChecker.getEntriesWithoutGitHubAdvisoryLink()).thenReturn(List.of(withoutLink));
         when(this.advisoryLinkChecker.getDuplicatedAdvisories())
             .thenReturn(Map.of("GHSA-dddd-eeee-ffff", List.of(firstCopy, secondCopy)));
         DocumentReference sameTitle = new DocumentReference("xwiki", SECURITY_SPACE, "entry5");

@@ -28,7 +28,6 @@ import org.xwiki.bridge.event.DocumentCreatingEvent;
 import org.xwiki.bridge.event.DocumentUpdatingEvent;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportingEvent;
-import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.contrib.securityadvisory.internal.SecurityAdvisoryApplicationClassMandatoryDocumentInitializer;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.SpaceReference;
@@ -86,9 +85,6 @@ class AdvisoryLinkListenerTest
     private AdvisoryLinkChecker advisoryLinkChecker;
 
     @MockComponent
-    private DisclosedAdvisoryPublisher disclosedAdvisoryPublisher;
-
-    @MockComponent
     private ObservationContext observationContext;
 
     @InjectMockitoOldcore
@@ -97,8 +93,6 @@ class AdvisoryLinkListenerTest
     @BeforeEach
     void setUp() throws Exception
     {
-        when(this.disclosedAdvisoryPublisher.isInPublicDataSpace(any())).thenAnswer(
-            invocation -> PUBLIC_SPACE.equals(invocation.<DocumentReference>getArgument(0).getLastSpaceReference()));
         // Any lookup finds a duplicate, so that the accepted saves are accepted whatever they look for.
         when(this.advisoryLinkChecker.getDuplicates(any(), any())).thenReturn(List.of(OTHER_ENTRY));
         when(this.oldcore.getMockContextualAuthorizationManager().hasAccess(Right.VIEW, OTHER_ENTRY)).thenReturn(true);
@@ -191,16 +185,39 @@ class AdvisoryLinkListenerTest
     }
 
     @Test
-    void acceptImportsAndPublications() throws Exception
+    void refuseSettingTheLinkOfAPublishedEntryToAnAdvisoryAlreadyHeld() throws Exception
     {
-        CancelableEvent publication = new DocumentCreatingEvent();
-        this.listener.onEvent(publication, entry(new DocumentReference("entry1", PUBLIC_SPACE), ADVISORY_LINK), null);
-        assertFalse(publication.isCanceled());
+        DocumentReference published = new DocumentReference("entry1", PUBLIC_SPACE);
+        when(this.advisoryLinkChecker.getDuplicates(any(), any())).thenReturn(List.of());
+        when(this.advisoryLinkChecker.getDuplicates(published, ADVISORY_LINK)).thenReturn(List.of(OTHER_ENTRY));
+        CancelableEvent event = new DocumentCreatingEvent();
 
+        this.listener.onEvent(event, entry(published, ADVISORY_LINK), null);
+
+        assertTrue(event.isCanceled());
+    }
+
+    @Test
+    void acceptPublications() throws Exception
+    {
+        // The checker doesn't report an entry and the page it's published to as duplicates of each other.
+        when(this.advisoryLinkChecker.getDuplicates(any(), any())).thenReturn(List.of());
+        CancelableEvent event = new DocumentCreatingEvent();
+
+        this.listener.onEvent(event, entry(new DocumentReference("entry1", PUBLIC_SPACE), ADVISORY_LINK), null);
+
+        assertFalse(event.isCanceled());
+    }
+
+    @Test
+    void acceptImports() throws Exception
+    {
         when(this.observationContext.isIn(any(AdvisoryImportingEvent.class))).thenReturn(true);
-        CancelableEvent importEvent = new DocumentCreatingEvent();
-        this.listener.onEvent(importEvent, entry(ENTRY, ADVISORY_LINK), null);
-        assertFalse(importEvent.isCanceled());
+        CancelableEvent event = new DocumentCreatingEvent();
+
+        this.listener.onEvent(event, entry(ENTRY, ADVISORY_LINK), null);
+
+        assertFalse(event.isCanceled());
     }
 
     @Test

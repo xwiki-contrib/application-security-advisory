@@ -473,42 +473,73 @@ public class SecurityAdvisoryScriptService implements ScriptService
      *     advisory when it's imported only if it's named after the advisory's GHSA identifier
      * @since 2.3.3
      */
-    public boolean isAdvisoryLink(String advisoryLink)
+    public boolean isGitHubAdvisoryLink(String advisoryLink)
     {
-        return AdvisoryLinkChecker.isAdvisoryLink(advisoryLink);
+        return AdvisoryLinkChecker.isGitHubAdvisoryLink(advisoryLink);
+    }
+
+    /**
+     * Check if other entries hold the same advisory as the given one, which prevents it from being disclosed until
+     * they're merged with it, even when the current user cannot view them. The entries are queried: call it when
+     * disclosing the advisory, not on each display of the entry.
+     *
+     * @param advisoryReference the reference of the advisory
+     * @return {@code true} if other entries hold the same advisory, {@code false} otherwise or if the current user or
+     *     the author of the calling script cannot view the advisory, or if the calling script dropped its permissions
+     * @throws SecurityAdvisoryException in case of problem to load the advisory or to query the entries
+     * @see #getDuplicates(DocumentReference)
+     * @since 2.3.3
+     */
+    public boolean hasDuplicates(DocumentReference advisoryReference) throws SecurityAdvisoryException
+    {
+        return !findDuplicates(advisoryReference).isEmpty();
     }
 
     /**
      * Look for the other entries holding the same advisory as the given one, which prevent it from being disclosed
-     * until they're merged with it. Only the entries the current user can view are returned. The entries are queried:
-     * call it when disclosing the advisory, not on each display of the entry.
+     * until they're merged with it. Only the entries that both the current user and the author of the calling script
+     * can view are returned: use {@link #hasDuplicates(DocumentReference)} to know if there are others. The entries are
+     * queried: call it when disclosing the advisory, not on each display of the entry.
      *
      * @param advisoryReference the reference of the advisory
-     * @return the other entries holding the same advisory that the current user can view, or an empty list if the
-     *     current user cannot view the advisory
+     * @return the other entries holding the same advisory that the current user and the author of the calling script
+     *     can view, or an empty list if they cannot view the advisory, or if the calling script dropped its
+     *     permissions
      * @throws SecurityAdvisoryException in case of problem to load the advisory or to query the entries
      * @since 2.3.3
      */
     public List<DocumentReference> getDuplicates(DocumentReference advisoryReference) throws SecurityAdvisoryException
     {
+        return findDuplicates(advisoryReference).stream().filter(this::canView).toList();
+    }
+
+    private List<DocumentReference> findDuplicates(DocumentReference advisoryReference)
+        throws SecurityAdvisoryException
+    {
         List<DocumentReference> result = Collections.emptyList();
-        if (this.authorization.hasAccess(Right.VIEW, advisoryReference)) {
+        if (canView(advisoryReference)) {
             Optional<SecurityAdvisory> advisoryOpt = this.securityAdvisoriesManager.loadAdvisory(advisoryReference);
             if (advisoryOpt.isPresent()) {
-                String advisoryLink = advisoryOpt.get().getAdvisoryLink();
-                result = this.advisoryLinkChecker.getDuplicates(advisoryReference, advisoryLink).stream()
-                    .filter(duplicate -> this.authorization.hasAccess(Right.VIEW, duplicate))
-                    .toList();
+                result = this.advisoryLinkChecker.getDuplicates(advisoryReference,
+                    advisoryOpt.get().getAdvisoryLink());
             }
         }
         return result;
     }
 
+    private boolean canView(DocumentReference reference)
+    {
+        XWikiContext context = this.contextProvider.get();
+        return !context.hasDroppedPermissions() && this.authorization.hasAccess(Right.VIEW, reference)
+            && this.authorizationManager.hasAccess(Right.VIEW, context.getAuthorReference(), reference);
+    }
+
     /**
      * Start a background job going through all the security entries of the wiki, to report in its log the entries
-     * whose advisory link does not point to a GitHub advisory and the advisories held by several entries. If such a
-     * job is already running, its status is returned instead. Only wiki administrators can start it, from a script
-     * written by a wiki administrator that didn't drop its permissions.
+     * whose advisory link does not point to a GitHub advisory, the advisories held by several entries, and the titles
+     * shared by entries that might hold the same advisory. If such a job is already running, its status is returned
+     * instead. Only wiki administrators can start it, from a script written by a wiki administrator that didn't drop
+     * its permissions.
      *
      * @return the status of the started job, or of the running one
      * @throws AccessDeniedException if the current user or the author of the calling script is not a wiki
@@ -519,11 +550,9 @@ public class SecurityAdvisoryScriptService implements ScriptService
     public JobStatus startAdvisoryLinksCheck() throws AccessDeniedException, JobException
     {
         XWikiContext context = this.contextProvider.get();
-        if (context.hasDroppedPermissions()) {
+        if (!isAdministrator(context)) {
             throw new AccessDeniedException(Right.ADMIN, context.getUserReference(), context.getWikiReference());
         }
-        this.authorization.checkAccess(Right.ADMIN, context.getWikiReference());
-        this.authorizationManager.checkAccess(Right.ADMIN, context.getAuthorReference(), context.getWikiReference());
         return this.advisoryLinksCheckJobManager.startCheck();
     }
 
@@ -538,13 +567,13 @@ public class SecurityAdvisoryScriptService implements ScriptService
      */
     public JobStatus getAdvisoryLinksCheckStatus()
     {
-        XWikiContext context = this.contextProvider.get();
-        if (context.hasDroppedPermissions() || !this.authorization.hasAccess(Right.ADMIN, context.getWikiReference())
-            || !this.authorizationManager.hasAccess(Right.ADMIN, context.getAuthorReference(),
-                context.getWikiReference()))
-        {
-            return null;
-        }
-        return this.advisoryLinksCheckJobManager.getCheckStatus();
+        return isAdministrator(this.contextProvider.get()) ? this.advisoryLinksCheckJobManager.getCheckStatus() : null;
+    }
+
+    private boolean isAdministrator(XWikiContext context)
+    {
+        return !context.hasDroppedPermissions() && this.authorization.hasAccess(Right.ADMIN, context.getWikiReference())
+            && this.authorizationManager.hasAccess(Right.ADMIN, context.getAuthorReference(),
+                context.getWikiReference());
     }
 }

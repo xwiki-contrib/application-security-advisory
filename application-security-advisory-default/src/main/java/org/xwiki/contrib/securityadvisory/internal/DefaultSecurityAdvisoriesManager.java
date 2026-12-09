@@ -20,7 +20,6 @@
 package org.xwiki.contrib.securityadvisory.internal;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
@@ -479,10 +478,8 @@ public class DefaultSecurityAdvisoriesManager implements SecurityAdvisoriesManag
 
     /**
      * The entries whose advisory link is wrong cannot be matched with their advisory: warn when one of them might hold
-     * the advisory imported in a new entry, so that an administrator can merge them.
-     */
-    /**
-     * The likely duplicates are only reported: failing to look for them must not stop the import.
+     * the advisory imported in a new entry, so that an administrator can merge them. The likely duplicates are only
+     * reported: failing to look for them must not stop the import.
      */
     private void warnAboutLikelyDuplicates(SecurityAdvisory securityAdvisory)
     {
@@ -723,10 +720,7 @@ public class DefaultSecurityAdvisoriesManager implements SecurityAdvisoriesManag
         if (ghsaId.isEmpty()) {
             return Optional.empty();
         }
-        List<DocumentReference> entries = new ArrayList<>(this.advisoryLinkChecker.getEntries(ghsaId.get()));
-        // The published page is the one kept up to date, when the original lost its redirect.
-        entries.sort(Comparator.comparing(
-            (DocumentReference reference) -> !this.disclosedAdvisoryPublisher.isInPublicDataSpace(reference)));
+        List<DocumentReference> entries = this.advisoryLinkChecker.getEntries(ghsaId.get());
         Optional<SecurityAdvisory> result = Optional.empty();
         for (DocumentReference entry : entries) {
             result = loadActiveAdvisory(entry);

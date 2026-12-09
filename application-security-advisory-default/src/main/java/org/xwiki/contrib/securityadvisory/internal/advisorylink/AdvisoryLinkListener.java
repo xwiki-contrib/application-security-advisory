@@ -29,7 +29,6 @@ import org.xwiki.bridge.event.DocumentUpdatingEvent;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportingEvent;
-import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.contrib.securityadvisory.internal.SecurityAdvisoryApplicationClassMandatoryDocumentInitializer;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.observation.ObservationContext;
@@ -53,9 +52,10 @@ import jakarta.inject.Singleton;
  * <p>
  * The check is only done when the advisory link changes, so that two entries already holding the same advisory can
  * still be edited, to merge them. The imports are not concerned: the importer updates the entry already holding the
- * advisory, and only reports the duplicates it finds. Neither are the publications of disclosed advisories, held by the
- * original entry and by the published page, nor the renames of entries, which create the new page while the old one
- * still exists.
+ * advisory, and only reports the duplicates it finds. Neither are the renames of entries, which create the new page
+ * while the old one still exists. A disclosed advisory is held by the original entry and by the page it's published
+ * to, but {@link AdvisoryLinkChecker#getDuplicates(DocumentReference, String)} doesn't report them as duplicates of
+ * each other: publishing passes the check.
  * <p>
  * The refusal only names the duplicates the user can view, since the entries are not public.
  *
@@ -71,9 +71,6 @@ public class AdvisoryLinkListener extends AbstractLocalEventListener
 
     @Inject
     private AdvisoryLinkChecker advisoryLinkChecker;
-
-    @Inject
-    private DisclosedAdvisoryPublisher disclosedAdvisoryPublisher;
 
     @Inject
     private ContextualAuthorizationManager authorization;
@@ -126,8 +123,8 @@ public class AdvisoryLinkListener extends AbstractLocalEventListener
     private boolean isLinkSetByHand(XWikiDocument document)
     {
         String link = getAdvisoryLink(document);
-        return AdvisoryLinkChecker.isAdvisoryLink(link) && isLinkChanged(document, link)
-            && !isImportPublicationOrRename(document);
+        return AdvisoryLinkChecker.isGitHubAdvisoryLink(link) && isLinkChanged(document, link)
+            && !isImportOrRename();
     }
 
     private static boolean isLinkChanged(XWikiDocument document, String link)
@@ -136,11 +133,10 @@ public class AdvisoryLinkListener extends AbstractLocalEventListener
         return previous == null || previous.isNew() || !Objects.equals(link, getAdvisoryLink(previous));
     }
 
-    private boolean isImportPublicationOrRename(XWikiDocument document)
+    private boolean isImportOrRename()
     {
         return this.observationContext.isIn(new AdvisoryImportingEvent())
-            || this.observationContext.isIn(new DocumentRenamingEvent())
-            || this.disclosedAdvisoryPublisher.isInPublicDataSpace(document.getDocumentReference());
+            || this.observationContext.isIn(new DocumentRenamingEvent());
     }
 
     private static String getAdvisoryLink(XWikiDocument document)

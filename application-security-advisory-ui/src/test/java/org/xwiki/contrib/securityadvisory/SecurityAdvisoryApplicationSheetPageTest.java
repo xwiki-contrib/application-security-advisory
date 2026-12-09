@@ -27,10 +27,13 @@ import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.xwiki.container.servlet.HttpServletRequestStub;
 import org.xwiki.contrib.securityadvisory.script.SecurityAdvisoryScriptService;
+import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.localization.Translation;
 import org.xwiki.localization.script.LocalizationScriptService;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.script.ModelScriptService;
 import org.xwiki.rendering.configuration.ExtendedRenderingConfiguration;
 import org.xwiki.rendering.internal.util.XWikiSyntaxEscaper;
 import org.xwiki.rendering.macro.MacroCategoryManager;
@@ -44,10 +47,17 @@ import org.xwiki.test.page.XWikiSyntax21ComponentList;
 import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
 import com.xpn.xwiki.objects.classes.BaseClass;
+import com.xpn.xwiki.web.XWikiServletRequestStub;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -89,9 +99,17 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
 
     private static final String INVALID_LINK_SELECTOR = ".securityadvisory-invalid-link";
 
+    private static final String DISCLOSED = "DISCLOSED";
+
+    private static final String JSON_RESPONSE_SELECTOR = ".json-response-stub";
+
+    private static final String VALID_TOKEN = "valid";
+
     private LocalizationScriptService localizationScriptService;
 
     private SecurityAdvisoryScriptService securityAdvisoryScriptService;
+
+    private String contentPrefix = "";
 
     @BeforeEach
     void setUp() throws Exception
@@ -99,11 +117,14 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
         this.securityAdvisoryScriptService = mock(SecurityAdvisoryScriptService.class);
         this.componentManager.registerComponent(ScriptService.class, "securityadvisory",
             this.securityAdvisoryScriptService);
-        when(this.securityAdvisoryScriptService.isAdvisoryLink(ADVISORY_LINK)).thenReturn(true);
+        when(this.securityAdvisoryScriptService.isGitHubAdvisoryLink(ADVISORY_LINK)).thenReturn(true);
         // Required by the rendering script service, which the sheet uses to escape values.
         this.componentManager.registerMockComponent(ExtendedRenderingConfiguration.class);
         this.componentManager.registerMockComponent(MacroCategoryManager.class);
         this.localizationScriptService = this.componentManager.getInstance(ScriptService.class, "localization");
+        CSRFTokenScriptService csrf = mock(CSRFTokenScriptService.class);
+        when(csrf.isTokenValid(VALID_TOKEN)).thenReturn(true);
+        this.componentManager.registerComponent(ScriptService.class, "csrf", csrf);
 
         loadPage(new DocumentReference("xwiki", CODE_SPACE, "SecurityAdvisoryMacros"));
         loadPage(SHEET);
@@ -188,6 +209,8 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
     @Test
     void displayNoWarningForAdvisoryLink() throws Exception
     {
+        registerVelocityTool("hasEdit", true);
+
         Document html = renderAdvisory("DRAFT");
 
         assertEquals(List.of(), html.select(INVALID_LINK_SELECTOR).eachText());
@@ -196,11 +219,102 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
     @Test
     void displayInvalidAdvisoryLinkWarning() throws Exception
     {
-        Document html =
-            renderAdvisory("ANNOUNCED", object -> object.setStringValue(ADVISORY_LINK_PROPERTY, "1.3.0,1.2.4"));
+        registerVelocityTool("hasEdit", true);
+
+        Document html = renderAdvisoryWithLink("ANNOUNCED", "1.3.0,1.2.4");
 
         assertEquals(List.of("securityadvisoryapplication.sheet.advisoryLink.invalid"),
             html.select(INVALID_LINK_SELECTOR).eachText());
+    }
+
+    @Test
+    void displayInvalidAdvisoryLinkWarningOnlyToEditors() throws Exception
+    {
+        Document html = renderAdvisoryWithLink("ANNOUNCED", "1.3.0,1.2.4");
+
+        assertEquals(List.of(), html.select(INVALID_LINK_SELECTOR).eachText());
+    }
+
+    @Test
+    void displayNoWarningForBlankLinkNorForEntriesNotImportedAnyLonger() throws Exception
+    {
+        registerVelocityTool("hasEdit", true);
+
+        // The GitHub advisory might not exist yet.
+        assertEquals(List.of(), renderAdvisoryWithLink("DRAFT", " ").select(INVALID_LINK_SELECTOR).eachText());
+        assertEquals(List.of(),
+            renderAdvisoryWithLink(DISCLOSED, "1.3.0,1.2.4").select(INVALID_LINK_SELECTOR).eachText());
+        assertEquals(List.of(),
+            renderAdvisoryWithLink("DISCARDED", "1.3.0,1.2.4").select(INVALID_LINK_SELECTOR).eachText());
+    }
+
+    @Test
+    void disclose() throws Exception
+    {
+        DocumentReference publicReference =
+            new DocumentReference("xwiki", List.of("SecurityAdvisoryApplication", "DisclosedEntries"), "Advisory");
+        when(this.securityAdvisoryScriptService.getPublicReference(ADVISORY)).thenReturn(publicReference);
+
+        Document html = postDisclose();
+
+        verify(this.securityAdvisoryScriptService).setStatus(ADVISORY, SecurityAdvisory.State.DISCLOSED);
+        assertEquals("true", html.selectFirst(JSON_RESPONSE_SELECTOR).attr("data-success"));
+    }
+
+    @Test
+    void refuseDisclosingAnAdvisoryHeldByOtherEntries() throws Exception
+    {
+        DocumentReference duplicate =
+            new DocumentReference("xwiki", List.of("SecurityAdvisoryApplication", "Data"), "Duplicate");
+        when(this.securityAdvisoryScriptService.hasDuplicates(ADVISORY)).thenReturn(true);
+        when(this.securityAdvisoryScriptService.getDuplicates(ADVISORY)).thenReturn(List.of(duplicate));
+        ModelScriptService modelScriptService = mock(ModelScriptService.class);
+        when(modelScriptService.serialize(duplicate, "local")).thenReturn("SecurityAdvisoryApplication.Data.Duplicate");
+        this.componentManager.registerComponent(ScriptService.class, "model", modelScriptService);
+        String key = "securityadvisoryapplication.sheet.disclose.duplicates";
+        when(this.localizationScriptService.render(eq(key), anyCollection()))
+            .thenAnswer(invocation -> key + " " + invocation.getArgument(1));
+
+        Element response = postDisclose().selectFirst(JSON_RESPONSE_SELECTOR);
+
+        verify(this.securityAdvisoryScriptService, never()).setStatus(any(), any());
+        assertEquals("false", response.attr("data-success"));
+        assertEquals(key + " [SecurityAdvisoryApplication.Data.Duplicate]", response.text());
+    }
+
+    @Test
+    void refuseDisclosingAnAdvisoryHeldByOtherEntriesWithoutNamingTheHiddenOnes() throws Exception
+    {
+        when(this.securityAdvisoryScriptService.hasDuplicates(ADVISORY)).thenReturn(true);
+
+        Element response = postDisclose().selectFirst(JSON_RESPONSE_SELECTOR);
+
+        verify(this.securityAdvisoryScriptService, never()).setStatus(any(), any());
+        assertEquals("false", response.attr("data-success"));
+        assertEquals("securityadvisoryapplication.sheet.disclose.hiddenDuplicates", response.text());
+    }
+
+    private Document postDisclose() throws Exception
+    {
+        registerVelocityTool("hasEdit", true);
+        when(this.securityAdvisoryScriptService.canDisclose(ADVISORY)).thenReturn(true);
+        this.stubRequest.put("status", DISCLOSED);
+        this.stubRequest.put("form_token", VALID_TOKEN);
+        HttpServletRequestStub post = spy(this.stubRequest);
+        when(post.getMethod()).thenReturn("POST");
+        this.context.setRequest(new XWikiServletRequestStub(post));
+        // Stands for the macro of the platform writing the JSON response, defined by a template that the page test
+        // doesn't have.
+        this.contentPrefix = "{{velocity}}#macro(jsonResponse $response)"
+            + "{{html clean=\"false\"}}<div class=\"json-response-stub\" data-success=\"$response.success\">"
+            + "$escapetool.xml($response.message)</div>{{/html}}#end{{/velocity}}\n\n";
+
+        return renderAdvisory("DISCLOSABLE");
+    }
+
+    private Document renderAdvisoryWithLink(String status, String advisoryLink) throws Exception
+    {
+        return renderAdvisory(status, object -> object.setStringValue(ADVISORY_LINK_PROPERTY, advisoryLink));
     }
 
     private Document renderAdvisory(String status) throws Exception
@@ -217,7 +331,8 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
         objectSetup.accept(advisoryObject);
         // The sheet is included with the advisory as the current document, which is what the sheet mechanism does
         // and what the sheet relies on to find the advisory object.
-        advisory.setContent("{{include reference=\"SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationSheet\" "
+        advisory.setContent(this.contentPrefix
+            + "{{include reference=\"SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationSheet\" "
             + "context=\"current\"/}}");
         this.xwiki.saveDocument(advisory, this.context);
         this.context.setDoc(advisory);

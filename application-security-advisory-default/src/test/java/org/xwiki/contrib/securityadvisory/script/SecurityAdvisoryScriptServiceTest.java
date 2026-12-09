@@ -329,7 +329,6 @@ class SecurityAdvisoryScriptServiceTest
         setScriptAuthor(ADMIN_DOCUMENT);
         when(this.oldcore.getMockAuthorizationManager().hasAccess(Right.ADMIN, ADMIN_DOCUMENT, this.wikiReference))
             .thenReturn(true);
-        doThrow(AccessDeniedException.class).when(this.authorization).checkAccess(Right.ADMIN, this.wikiReference);
         JobStatus jobStatus = mock(JobStatus.class);
         when(this.advisoryLinksCheckJobManager.getCheckStatus()).thenReturn(jobStatus);
 
@@ -344,8 +343,6 @@ class SecurityAdvisoryScriptServiceTest
         // An administrator views a page whose script was written by a simple user.
         setScriptAuthor(USER_DOCUMENT);
         when(this.authorization.hasAccess(Right.ADMIN, this.wikiReference)).thenReturn(true);
-        doThrow(AccessDeniedException.class).when(this.oldcore.getMockAuthorizationManager())
-            .checkAccess(Right.ADMIN, USER_DOCUMENT, this.wikiReference);
         JobStatus jobStatus = mock(JobStatus.class);
         when(this.advisoryLinksCheckJobManager.getCheckStatus()).thenReturn(jobStatus);
 
@@ -370,8 +367,7 @@ class SecurityAdvisoryScriptServiceTest
         verify(this.advisoryLinksCheckJobManager, never()).startCheck();
     }
 
-    @Test
-    void getDuplicates() throws Exception
+    private DocumentReference setUpDuplicates() throws Exception
     {
         String link = "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-aaaa-bbbb-cccc";
         this.advisory.setAdvisoryLink(link);
@@ -379,20 +375,71 @@ class SecurityAdvisoryScriptServiceTest
             new DocumentReference("xwiki", List.of("SecurityAdvisoryApplication", "SecurityEntries"), "hidden");
         when(this.advisoryLinkChecker.getDuplicates(ADVISORY_REFERENCE, link))
             .thenReturn(List.of(OTHER_REFERENCE, hidden));
-        when(this.authorization.hasAccess(Right.VIEW, OTHER_REFERENCE)).thenReturn(true);
+        setScriptAuthor(ADMIN_DOCUMENT);
+        allowView(ADVISORY_REFERENCE);
+        allowView(OTHER_REFERENCE);
+        return hidden;
+    }
 
-        assertEquals(List.of(), this.scriptService.getDuplicates(ADVISORY_REFERENCE));
-
-        // Only the duplicates the user can view are named.
-        when(this.authorization.hasAccess(Right.VIEW, ADVISORY_REFERENCE)).thenReturn(true);
-        assertEquals(List.of(OTHER_REFERENCE), this.scriptService.getDuplicates(ADVISORY_REFERENCE));
+    private void allowView(DocumentReference reference)
+    {
+        when(this.authorization.hasAccess(Right.VIEW, reference)).thenReturn(true);
+        when(this.oldcore.getMockAuthorizationManager().hasAccess(Right.VIEW, ADMIN_DOCUMENT, reference))
+            .thenReturn(true);
     }
 
     @Test
-    void isAdvisoryLink()
+    void getDuplicates() throws Exception
     {
-        assertTrue(this.scriptService.isAdvisoryLink(
+        DocumentReference hidden = setUpDuplicates();
+        // The script author can view this one, but not the current user.
+        when(this.oldcore.getMockAuthorizationManager().hasAccess(Right.VIEW, ADMIN_DOCUMENT, hidden))
+            .thenReturn(true);
+
+        // Only the duplicates the user can view are named, but the advisory has duplicates anyway.
+        assertEquals(List.of(OTHER_REFERENCE), this.scriptService.getDuplicates(ADVISORY_REFERENCE));
+        assertTrue(this.scriptService.hasDuplicates(ADVISORY_REFERENCE));
+
+        when(this.authorization.hasAccess(Right.VIEW, OTHER_REFERENCE)).thenReturn(false);
+        assertEquals(List.of(), this.scriptService.getDuplicates(ADVISORY_REFERENCE));
+        assertTrue(this.scriptService.hasDuplicates(ADVISORY_REFERENCE));
+    }
+
+    @Test
+    void getDuplicatesRequiresViewOfTheAdvisory() throws Exception
+    {
+        setUpDuplicates();
+        when(this.authorization.hasAccess(Right.VIEW, ADVISORY_REFERENCE)).thenReturn(false);
+
+        assertEquals(List.of(), this.scriptService.getDuplicates(ADVISORY_REFERENCE));
+        assertFalse(this.scriptService.hasDuplicates(ADVISORY_REFERENCE));
+    }
+
+    @Test
+    void getDuplicatesRequiresScriptAuthorView() throws Exception
+    {
+        setUpDuplicates();
+        setScriptAuthor(USER_DOCUMENT);
+
+        assertEquals(List.of(), this.scriptService.getDuplicates(ADVISORY_REFERENCE));
+        assertFalse(this.scriptService.hasDuplicates(ADVISORY_REFERENCE));
+    }
+
+    @Test
+    void getDuplicatesRefusesDroppedPermissions() throws Exception
+    {
+        setUpDuplicates();
+        this.oldcore.getXWikiContext().dropPermissions();
+
+        assertEquals(List.of(), this.scriptService.getDuplicates(ADVISORY_REFERENCE));
+        assertFalse(this.scriptService.hasDuplicates(ADVISORY_REFERENCE));
+    }
+
+    @Test
+    void isGitHubAdvisoryLink()
+    {
+        assertTrue(this.scriptService.isGitHubAdvisoryLink(
             "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-aaaa-bbbb-cccc"));
-        assertFalse(this.scriptService.isAdvisoryLink("1.3.0,1.2.4"));
+        assertFalse(this.scriptService.isGitHubAdvisoryLink("1.3.0,1.2.4"));
     }
 }

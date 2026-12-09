@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.httpclient.HttpMethod;
 import org.apache.commons.httpclient.UsernamePasswordCredentials;
+import org.apache.commons.httpclient.methods.PutMethod;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.xwiki.contrib.securityadvisory.test.po.SecurityAdvisoryEditPage;
@@ -37,9 +38,12 @@ import org.xwiki.contrib.securityadvisory.test.po.SecurityAdvisorySchedulerJobs;
 import org.xwiki.contrib.securityadvisory.test.po.SecurityAdvisoryViewPage;
 import org.xwiki.livedata.test.po.TableLayoutElement;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.ObjectReference;
 import org.xwiki.model.reference.SpaceReference;
 import org.xwiki.rest.model.jaxb.Object;
 import org.xwiki.rest.model.jaxb.Page;
+import org.xwiki.rest.model.jaxb.Property;
+import org.xwiki.rest.resources.objects.ObjectResource;
 import org.xwiki.rest.resources.pages.PageResource;
 import org.xwiki.test.docker.junit5.TestReference;
 import org.xwiki.test.docker.junit5.UITest;
@@ -136,6 +140,11 @@ class SecurityAdvisoryIT
     private static final List<String> CODE_SPACE = List.of("SecurityAdvisoryApplication", "Code");
 
     private static final int UNAUTHORIZED = 401;
+
+    private static final String ADVISORY_LINK_PROPERTY = "advisoryLink";
+
+    private static final String ADVISORY_LINK =
+        "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-aaaa-bbbb-cccc";
 
     /**
      * The advisory created by the first test and followed by the next ones.
@@ -240,6 +249,19 @@ class SecurityAdvisoryIT
         assertEquals(Optional.of(recentReleaseDate.plusDays(EMBARGO_DAYS)), advisoryPage.getEmbargoDate());
         assertEquals(ANNOUNCED, advisoryPage.getStatus());
         assertFalse(advisoryPage.canMarkDisclosed());
+
+        // An advisory is held by a single entry: setting by hand the link of another entry to it is refused.
+        setAdvisoryLink(setup, advisoryReference, ADVISORY_LINK);
+        PutMethod refusedUpdate = updateAdvisoryLink(setup, recentAdvisoryReference, ADVISORY_LINK);
+        try {
+            assertEquals(500, refusedUpdate.getStatusCode());
+            assertTrue(refusedUpdate.getResponseBodyAsString().contains("The advisory [" + ADVISORY_LINK
+                + "] is already held by [" + advisoryReference + "]"), refusedUpdate.getResponseBodyAsString());
+        } finally {
+            refusedUpdate.releaseConnection();
+        }
+        assertEquals("", getAdvisoryLink(setup, recentAdvisoryReference));
+        assertEquals(ADVISORY_LINK, getAdvisoryLink(setup, advisoryReference));
     }
 
     @Test
@@ -323,6 +345,31 @@ class SecurityAdvisoryIT
         } finally {
             setup.setDefaultCredentials(adminCredentials);
         }
+    }
+
+    private static void setAdvisoryLink(TestUtils setup, DocumentReference advisory, String link) throws Exception
+    {
+        assertEquals(202, getStatus(updateAdvisoryLink(setup, advisory, link)));
+    }
+
+    private static PutMethod updateAdvisoryLink(TestUtils setup, DocumentReference advisory, String link)
+        throws Exception
+    {
+        Object advisoryObject = setup.rest().object(advisory, SecurityAdvisoryViewPage.ADVISORY_CLASS);
+        advisoryObject.withProperties(property(ADVISORY_LINK_PROPERTY, link));
+        return setup.rest().executePut(ObjectResource.class, advisoryObject,
+            setup.rest().toElements(new ObjectReference(SecurityAdvisoryViewPage.ADVISORY_CLASS + "[0]", advisory)));
+    }
+
+    private static String getAdvisoryLink(TestUtils setup, DocumentReference advisory) throws Exception
+    {
+        Object advisoryObject =
+            setup.rest().get(new ObjectReference(SecurityAdvisoryViewPage.ADVISORY_CLASS + "[0]", advisory));
+        return advisoryObject.getProperties().stream()
+            .filter(property -> ADVISORY_LINK_PROPERTY.equals(property.getName()))
+            .map(Property::getValue)
+            .findFirst()
+            .orElse("");
     }
 
     private static int getStatus(HttpMethod method)

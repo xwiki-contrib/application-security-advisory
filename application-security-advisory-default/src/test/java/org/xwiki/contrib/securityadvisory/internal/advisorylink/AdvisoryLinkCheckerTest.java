@@ -107,6 +107,8 @@ class AdvisoryLinkCheckerTest
         SpaceReference publicDataSpace = new SpaceReference("xwiki", "SecurityAdvisoryApplication", "DisclosedEntries");
         when(this.disclosedAdvisoryPublisher.getPublicReference(any())).thenAnswer(invocation ->
             new DocumentReference(invocation.<DocumentReference>getArgument(0).getName(), publicDataSpace));
+        when(this.disclosedAdvisoryPublisher.isInPublicDataSpace(any())).thenAnswer(invocation ->
+            publicDataSpace.equals(invocation.<DocumentReference>getArgument(0).getLastSpaceReference()));
         when(this.disclosedAdvisoryPublisher.isPublishedOriginal(any())).thenAnswer(invocation -> invocation
             .<XWikiDocument>getArgument(0).getXObject(DisclosedAdvisoryPublisher.REDIRECT_CLASS_REFERENCE) != null);
         when(this.queryManager.createQuery(anyString(), eq(Query.XWQL)))
@@ -188,7 +190,7 @@ class AdvisoryLinkCheckerTest
     void getGhsaIdFromAdvisoryLink(String link)
     {
         assertEquals(Optional.of(GHSA_ID), AdvisoryLinkChecker.getGhsaId(link));
-        assertTrue(AdvisoryLinkChecker.isAdvisoryLink(link));
+        assertTrue(AdvisoryLinkChecker.isGitHubAdvisoryLink(link));
     }
 
     @ParameterizedTest
@@ -204,7 +206,7 @@ class AdvisoryLinkCheckerTest
     void getGhsaIdFromOtherLink(String link)
     {
         assertEquals(Optional.empty(), AdvisoryLinkChecker.getGhsaId(link));
-        assertFalse(AdvisoryLinkChecker.isAdvisoryLink(link));
+        assertFalse(AdvisoryLinkChecker.isGitHubAdvisoryLink(link));
     }
 
     @Test
@@ -221,6 +223,17 @@ class AdvisoryLinkCheckerTest
         // The discarded entries are the last resort.
         assertEquals(List.of(byLink, byName, discarded), this.checker.getEntries("ghsa-AAAA-bbbb-cccc"));
         assertEquals(List.of(), this.checker.getEntries("not-an-id"));
+    }
+
+    @Test
+    void getEntriesPrefersThePublishedPage() throws Exception
+    {
+        DocumentReference discardedPublished = entry(DISCLOSED + "entry0", TITLE, ADVISORY_LINK, "DISCARDED");
+        // The publication of the advisory failed half-way: the original has no redirect.
+        DocumentReference original = entry(ENTRIES + "entry1", TITLE, ADVISORY_LINK, "DISCLOSABLE");
+        DocumentReference published = entry(DISCLOSED + "entry1", TITLE, ADVISORY_LINK, "DISCLOSED");
+
+        assertEquals(List.of(published, original, discardedPublished), this.checker.getEntries(GHSA_ID));
     }
 
     @Test
@@ -269,7 +282,7 @@ class AdvisoryLinkCheckerTest
     }
 
     @Test
-    void getEntriesWithoutAdvisoryLink() throws Exception
+    void getEntriesWithoutGitHubAdvisoryLink() throws Exception
     {
         entry(ENTRIES + GHSA_ID, TITLE, ADVISORY_LINK);
         DocumentReference wrongLink = entry(ENTRIES + "entry1", TITLE, WRONG_LINK);
@@ -277,7 +290,7 @@ class AdvisoryLinkCheckerTest
         publishedOriginal(ENTRIES + "entry5", TITLE, "");
         entry(ENTRIES + "entry6", TITLE, "", "DISCARDED");
 
-        assertEquals(List.of(wrongLink, noLink), this.checker.getEntriesWithoutAdvisoryLink());
+        assertEquals(List.of(wrongLink, noLink), this.checker.getEntriesWithoutGitHubAdvisoryLink());
     }
 
     @Test
