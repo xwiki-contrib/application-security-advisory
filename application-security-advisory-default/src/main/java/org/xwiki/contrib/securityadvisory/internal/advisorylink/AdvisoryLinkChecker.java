@@ -134,6 +134,11 @@ public class AdvisoryLinkChecker
         {
             return SecurityAdvisory.State.DISCARDED.name().equalsIgnoreCase(this.state);
         }
+
+        boolean isDisclosed()
+        {
+            return SecurityAdvisory.State.DISCLOSED.name().equalsIgnoreCase(this.state);
+        }
     }
 
     /**
@@ -284,6 +289,23 @@ public class AdvisoryLinkChecker
         return getAllActiveEntries().stream()
             .filter(entry -> !entry.isDiscarded() && !isGitHubAdvisoryLink(entry.link()))
             .map(Entry::reference)
+            .toList();
+    }
+
+    /**
+     * Go through all the entries of the current wiki, to find the advisories that the importer still updates.
+     *
+     * @return the GitHub advisory links of the active entries that are neither disclosed nor discarded, since the
+     *     importer doesn't update these entries any longer, without duplicates
+     * @throws SecurityAdvisoryException in case of problem to query the entries
+     * @since 2.3.4
+     */
+    public List<String> getImportedAdvisoryLinks() throws SecurityAdvisoryException
+    {
+        return getAllActiveEntries().stream()
+            .filter(entry -> !entry.isDiscarded() && !entry.isDisclosed() && isGitHubAdvisoryLink(entry.link()))
+            .map(entry -> entry.link().trim())
+            .distinct()
             .toList();
     }
 

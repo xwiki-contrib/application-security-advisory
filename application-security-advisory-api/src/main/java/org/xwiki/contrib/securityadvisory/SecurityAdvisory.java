@@ -89,6 +89,14 @@ public class SecurityAdvisory
     private String advisoryLink;
     private UserReference assignee;
     private List<ExternalUser> externalUsers = new ArrayList<>();
+    private String cveDescription;
+    private List<Weakness> weaknesses = new ArrayList<>();
+    private List<Credit> credits = new ArrayList<>();
+    private List<AdvisoryReference> references = new ArrayList<>();
+    private String sourceRepository;
+    private String workaround;
+    private String solution;
+    private String configuration;
 
     /**
      * Default constructor.
@@ -384,6 +392,184 @@ public class SecurityAdvisory
     public SecurityAdvisory setExternalUsers(List<ExternalUser> externalUsers)
     {
         this.externalUsers = externalUsers;
+        return this;
+    }
+
+    /**
+     * The short plain-text summary of the vulnerability written for the CVE record, distinct from the advisory content.
+     *
+     * @return the CVE description, or {@code null} if it hasn't been written
+     * @since 2.3.4
+     */
+    public String getCveDescription()
+    {
+        return cveDescription;
+    }
+
+    /**
+     * @param cveDescription see {@link #getCveDescription()}
+     * @return the current instance
+     * @since 2.3.4
+     */
+    public SecurityAdvisory setCveDescription(String cveDescription)
+    {
+        this.cveDescription = cveDescription;
+        return this;
+    }
+
+    /**
+     * The weaknesses (CWE) the vulnerability belongs to.
+     *
+     * @return the weaknesses of the vulnerability
+     * @since 2.3.4
+     */
+    public List<Weakness> getWeaknesses()
+    {
+        return weaknesses;
+    }
+
+    /**
+     * @param weaknesses see {@link #getWeaknesses()}
+     * @return the current instance
+     * @since 2.3.4
+     */
+    public SecurityAdvisory setWeaknesses(List<Weakness> weaknesses)
+    {
+        this.weaknesses = weaknesses;
+        return this;
+    }
+
+    /**
+     * The people or organizations acknowledged in the CVE record.
+     *
+     * @return the credits of the advisory
+     * @since 2.3.4
+     */
+    public List<Credit> getCredits()
+    {
+        return credits;
+    }
+
+    /**
+     * @param credits see {@link #getCredits()}
+     * @return the current instance
+     * @since 2.3.4
+     */
+    public SecurityAdvisory setCredits(List<Credit> credits)
+    {
+        this.credits = credits;
+        return this;
+    }
+
+    /**
+     * The links entered to describe the vulnerability in the CVE record: the patches, the issues and custom links. The
+     * links to the source advisory and to the public page are not part of them.
+     *
+     * @return the references of the advisory
+     * @since 2.3.4
+     */
+    public List<AdvisoryReference> getReferences()
+    {
+        return references;
+    }
+
+    /**
+     * @param references see {@link #getReferences()}
+     * @return the current instance
+     * @since 2.3.4
+     */
+    public SecurityAdvisory setReferences(List<AdvisoryReference> references)
+    {
+        this.references = references;
+        return this;
+    }
+
+    /**
+     * The URL of the source code repository of the product, e.g. {@code https://github.com/xwiki/xwiki-platform}.
+     *
+     * @return the URL of the source repository, or {@code null} if it's unknown
+     * @since 2.3.4
+     */
+    public String getSourceRepository()
+    {
+        return sourceRepository;
+    }
+
+    /**
+     * @param sourceRepository see {@link #getSourceRepository()}
+     * @return the current instance
+     * @since 2.3.4
+     */
+    public SecurityAdvisory setSourceRepository(String sourceRepository)
+    {
+        this.sourceRepository = sourceRepository;
+        return this;
+    }
+
+    /**
+     * How to protect an instance without upgrading, as plain text.
+     *
+     * @return the workaround, or {@code null} if there is none
+     * @since 2.3.4
+     */
+    public String getWorkaround()
+    {
+        return workaround;
+    }
+
+    /**
+     * @param workaround see {@link #getWorkaround()}
+     * @return the current instance
+     * @since 2.3.4
+     */
+    public SecurityAdvisory setWorkaround(String workaround)
+    {
+        this.workaround = workaround;
+        return this;
+    }
+
+    /**
+     * How to fix the vulnerability, as plain text.
+     *
+     * @return the solution, or {@code null} if there is none
+     * @since 2.3.4
+     */
+    public String getSolution()
+    {
+        return solution;
+    }
+
+    /**
+     * @param solution see {@link #getSolution()}
+     * @return the current instance
+     * @since 2.3.4
+     */
+    public SecurityAdvisory setSolution(String solution)
+    {
+        this.solution = solution;
+        return this;
+    }
+
+    /**
+     * The setup the vulnerability needs to be exploitable, such as an extension that is not bundled by default or a
+     * non-default setting, as plain text.
+     *
+     * @return the configuration, or {@code null} if the vulnerability needs no particular setup
+     * @since 2.3.4
+     */
+    public String getConfiguration()
+    {
+        return configuration;
+    }
+
+    /**
+     * @param configuration see {@link #getConfiguration()}
+     * @return the current instance
+     * @since 2.3.4
+     */
+    public SecurityAdvisory setConfiguration(String configuration)
+    {
+        this.configuration = configuration;
         return this;
     }
 }

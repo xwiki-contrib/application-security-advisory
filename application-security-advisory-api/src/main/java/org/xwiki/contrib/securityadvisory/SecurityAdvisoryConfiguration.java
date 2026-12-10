@@ -101,4 +101,29 @@ public interface SecurityAdvisoryConfiguration
      * @since 2.0
      */
     void updateLatestExecutionDate(Date executionDate) throws SecurityAdvisoryException;
+
+    /**
+     * The vendor of the products, as written in the affected products of the CVE records.
+     *
+     * @return the vendor name, e.g. {@code xwiki}
+     * @since 2.3.4
+     */
+    default String getCveVendor()
+    {
+        return "xwiki";
+    }
+
+    /**
+     * The package repositories that may serve the packages of the given ecosystem, by order of preference. Packages of
+     * a same ecosystem aren't all published to the same repository: the CVE record of an advisory names the first
+     * repository serving a patched version of each impacted package.
+     *
+     * @param ecosystem the ecosystem of the packages, e.g. {@code maven}
+     * @return the URLs of the repositories, by order of preference
+     * @since 2.3.4
+     */
+    default List<String> getPackageRepositories(String ecosystem)
+    {
+        return List.of();
+    }
 }

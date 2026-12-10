@@ -87,6 +87,20 @@ public class SecurityAdvisoryConfigurationClassMandatoryDocumentInitializer exte
     public static final String GITHUB_REPOSITORIES_SLUG = "githubRepositoriesSlug";
 
     /**
+     * Field holding the vendor of the products, as written in the CVE records.
+     *
+     * @since 2.3.4
+     */
+    public static final String CVE_VENDOR = "cveVendor";
+
+    /**
+     * Field holding the package repositories, as {@code <ecosystem>=<repository URL>} entries ordered by preference.
+     *
+     * @since 2.3.4
+     */
+    public static final String PACKAGE_REPOSITORIES = "packageRepositories";
+
+    /**
      * Reference of the xclass.
      */
     public static final EntityReference CLASS_REFERENCE =
@@ -110,6 +124,9 @@ public class SecurityAdvisoryConfigurationClassMandatoryDocumentInitializer exte
         xclass.addTextField(DATA_SPACE, DATA_SPACE, 255);
         xclass.addTextField(PUBLIC_DATA_SPACE, PUBLIC_DATA_SPACE, 255);
         xclass.addUsersField(IMPORTER_USER, IMPORTER_USER);
+        xclass.addTextField(CVE_VENDOR, CVE_VENDOR, 255);
+        xclass.addStaticListField(PACKAGE_REPOSITORIES, PACKAGE_REPOSITORIES, 1, true, false, null,
+            ListClass.DISPLAYTYPE_INPUT, null, null, ListClass.FREE_TEXT_ALLOWED, false);
         xclass.addStaticListField(GITHUB_REPOSITORIES_SLUG, GITHUB_REPOSITORIES_SLUG, 1, true, false, null,
             ListClass.DISPLAYTYPE_INPUT, null, null, ListClass.FREE_TEXT_ALLOWED, false);
     }

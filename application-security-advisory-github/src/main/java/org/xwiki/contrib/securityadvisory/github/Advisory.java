@@ -41,6 +41,8 @@ import java.util.List;
  * @param author see linked doc (since 2.3.0).
  * @param publisher see linked doc (since 2.3.0).
  * @param collaboratingUsers see linked doc (since 2.3.0).
+ * @param cwes see linked doc (since 2.3.4).
+ * @param creditsDetailed see linked doc (since 2.3.4).
  *
  * @version $Id$
  * @since 2.0
@@ -59,7 +61,9 @@ public record Advisory(
     CVSSSeverities cvssSeverities,
     GithubUser author,
     GithubUser publisher,
-    List<GithubUser> collaboratingUsers
+    List<GithubUser> collaboratingUsers,
+    List<GithubCwe> cwes,
+    List<GithubCredit> creditsDetailed
 )
 {
 }

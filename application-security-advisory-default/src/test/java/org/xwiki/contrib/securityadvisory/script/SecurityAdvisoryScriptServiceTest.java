@@ -24,14 +24,15 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.xwiki.contrib.securityadvisory.AdvisoryImporter;
 import org.xwiki.contrib.securityadvisory.ExternalUser;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.VersionReleasedManager;
 import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinkChecker;
+import org.xwiki.contrib.securityadvisory.internal.AdvisoryImportSaver;
 import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinksCheckJobManager;
+import org.xwiki.contrib.securityadvisory.internal.reimport.AdvisoriesReimportJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoriesPublicationJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.contrib.securityadvisory.internal.assignee.AssigneeResolutionJobManager;
@@ -104,8 +105,6 @@ class SecurityAdvisoryScriptServiceTest
     @MockComponent
     private DisclosedAdvisoryPublisher disclosedAdvisoryPublisher;
 
-    @MockComponent
-    private AdvisoryImporter advisoryImporter;
 
     @MockComponent
     private VersionReleasedManager versionReleasedManager;
@@ -128,6 +127,12 @@ class SecurityAdvisoryScriptServiceTest
 
     @MockComponent
     private AdvisoryLinksCheckJobManager advisoryLinksCheckJobManager;
+
+    @MockComponent
+    private AdvisoriesReimportJobManager advisoriesReimportJobManager;
+
+    @MockComponent
+    private AdvisoryImportSaver advisoryImportSaver;
 
     @MockComponent
     private AdvisoryLinkChecker advisoryLinkChecker;
@@ -167,28 +172,11 @@ class SecurityAdvisoryScriptServiceTest
     }
 
     @Test
-    void importAndSaveAdvisoryUpdatesReleasedVersions() throws Exception
+    void importAndSaveAdvisory() throws Exception
     {
-        when(this.advisoryImporter.importAdvisory(ADVISORY_URL)).thenReturn(this.advisory);
-        when(this.versionReleasedManager.updateReleasedVersions(this.advisory)).thenReturn(true);
+        when(this.advisoryImportSaver.importAndSave(ADVISORY_URL)).thenReturn(ADVISORY_REFERENCE);
 
         assertEquals(ADVISORY_REFERENCE, this.scriptService.importAndSaveAdvisory(ADVISORY_URL));
-
-        // The release information lost by the import, e.g. when the version ranges are split in the external
-        // advisory, is computed again and saved.
-        verify(this.securityAdvisoriesManager).writeAdvisory(this.advisory);
-        verify(this.securityAdvisoriesManager).writeAdvisoryImpactedPackagesReleaseInformation(this.advisory);
-    }
-
-    @Test
-    void importAndSaveAdvisoryWithoutNewReleasedVersion() throws Exception
-    {
-        when(this.advisoryImporter.importAdvisory(ADVISORY_URL)).thenReturn(this.advisory);
-
-        assertEquals(ADVISORY_REFERENCE, this.scriptService.importAndSaveAdvisory(ADVISORY_URL));
-
-        verify(this.securityAdvisoriesManager).writeAdvisory(this.advisory);
-        verify(this.securityAdvisoriesManager, never()).writeAdvisoryImpactedPackagesReleaseInformation(any());
     }
 
     @Test
@@ -356,6 +344,34 @@ class SecurityAdvisoryScriptServiceTest
 
         assertSame(jobStatus, this.scriptService.startAdvisoryLinksCheck());
         assertSame(jobStatus, this.scriptService.getAdvisoryLinksCheckStatus());
+    }
+
+    @Test
+    void startAdvisoriesReimport() throws Exception
+    {
+        setScriptAuthor(ADMIN_DOCUMENT);
+        when(this.oldcore.getMockAuthorizationManager().hasAccess(Right.ADMIN, ADMIN_DOCUMENT, this.wikiReference))
+            .thenReturn(true);
+        when(this.authorization.hasAccess(Right.ADMIN, this.wikiReference)).thenReturn(true);
+        JobStatus jobStatus = mock(JobStatus.class);
+        when(this.advisoriesReimportJobManager.startReimport()).thenReturn(jobStatus);
+        when(this.advisoriesReimportJobManager.getReimportStatus()).thenReturn(jobStatus);
+
+        assertSame(jobStatus, this.scriptService.startAdvisoriesReimport());
+        assertSame(jobStatus, this.scriptService.getAdvisoriesReimportStatus());
+    }
+
+    @Test
+    void startAdvisoriesReimportRequiresAdminScriptAuthor() throws Exception
+    {
+        // An administrator views a page whose script was written by a simple user.
+        setScriptAuthor(USER_DOCUMENT);
+        when(this.authorization.hasAccess(Right.ADMIN, this.wikiReference)).thenReturn(true);
+        when(this.advisoriesReimportJobManager.getReimportStatus()).thenReturn(mock(JobStatus.class));
+
+        assertThrows(AccessDeniedException.class, () -> this.scriptService.startAdvisoriesReimport());
+        assertNull(this.scriptService.getAdvisoriesReimportStatus());
+        verify(this.advisoriesReimportJobManager, never()).startReimport();
     }
 
     @Test

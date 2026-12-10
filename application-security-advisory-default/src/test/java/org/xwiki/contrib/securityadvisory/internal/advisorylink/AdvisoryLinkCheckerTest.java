@@ -74,6 +74,8 @@ class AdvisoryLinkCheckerTest
 
     private static final String WRONG_LINK = "1.3.0,1.2.4";
 
+    private static final String ADVISORIES_URL = "https://github.com/xwiki/xwiki-platform/security/advisories/";
+
     private static final String ENTRIES = "xwiki:SecurityAdvisoryApplication.SecurityEntries.";
 
     private static final String DISCLOSED = "xwiki:SecurityAdvisoryApplication.DisclosedEntries.";
@@ -291,6 +293,20 @@ class AdvisoryLinkCheckerTest
         entry(ENTRIES + "entry6", TITLE, "", "DISCARDED");
 
         assertEquals(List.of(wrongLink, noLink), this.checker.getEntriesWithoutGitHubAdvisoryLink());
+    }
+
+    @Test
+    void getImportedAdvisoryLinks() throws Exception
+    {
+        entry(ENTRIES + GHSA_ID, TITLE, " " + ADVISORY_LINK + " ");
+        // Another entry holding the same advisory: the advisory is imported once.
+        entry(ENTRIES + "entry1", TITLE, ADVISORY_LINK);
+        entry(ENTRIES + "entry2", TITLE, WRONG_LINK);
+        entry(ENTRIES + "entry3", TITLE, ADVISORIES_URL + "GHSA-1111-2222-3333", "DISCLOSED");
+        entry(ENTRIES + "entry4", TITLE, ADVISORIES_URL + "GHSA-4444-5555-6666", "DISCARDED");
+        publishedOriginal(ENTRIES + "entry5", TITLE, ADVISORIES_URL + "GHSA-7777-8888-9999");
+
+        assertEquals(List.of(ADVISORY_LINK), this.checker.getImportedAdvisoryLinks());
     }
 
     @Test

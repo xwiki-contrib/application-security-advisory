@@ -34,3 +34,13 @@ org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinkChecker
 org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinkListener
 org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinksCheckJob
 org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinksCheckJobManager
+org.xwiki.contrib.securityadvisory.internal.reimport.AdvisoriesReimportJob
+org.xwiki.contrib.securityadvisory.internal.reimport.AdvisoriesReimportJobManager
+org.xwiki.contrib.securityadvisory.internal.AdvisoryImportSaver
+org.xwiki.contrib.securityadvisory.internal.WeaknessClassMandatoryDocumentInitializer
+org.xwiki.contrib.securityadvisory.internal.CreditClassMandatoryDocumentInitializer
+org.xwiki.contrib.securityadvisory.internal.ReferenceClassMandatoryDocumentInitializer
+org.xwiki.contrib.securityadvisory.internal.cve.HttpResourceChecker
+org.xwiki.contrib.securityadvisory.internal.cve.PackageRepositoryFinder
+org.xwiki.contrib.securityadvisory.internal.cve.CveReadinessChecker
+org.xwiki.contrib.securityadvisory.internal.cve.CveRecordExporter

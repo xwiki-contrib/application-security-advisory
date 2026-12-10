@@ -26,12 +26,16 @@ import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.xwiki.contrib.securityadvisory.Credit;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.model.reference.SpaceReference;
+import org.xwiki.test.LogLevel;
 import org.xwiki.test.annotation.ComponentList;
+import org.xwiki.test.junit5.LogCaptureExtension;
 import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
@@ -79,6 +83,9 @@ class GithubImporterTest
 
     @MockComponent
     private SecurityAdvisoriesManager securityAdvisoriesManager;
+
+    @RegisterExtension
+    private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.WARN);
 
     @BeforeEach
     void setUp() throws SecurityAdvisoryException
@@ -143,12 +150,46 @@ class GithubImporterTest
         return "[" + String.join(",", advisories) + "]";
     }
 
-    private static String advisory(String ghsaId, String updatedAt)
+    @Test
+    void importAdvisoryResolvesTheDisplayNamesOfTheCredits() throws SecurityAdvisoryException
+    {
+        String credits = "\"credits_detailed\": ["
+            + credit("ciaens", "finder") + "," + credit("nobody", "reporter") + "," + credit("broken", "analyst") + "]";
+        when(this.githubApiClient.get(FIRST_PAGE, TOKEN)).thenReturn(new GithubResponse(
+            page(advisory("GHSA-0001", "2026-09-20T08:37:00Z", credits),
+                advisory("GHSA-0002", "2026-09-20T08:30:00Z", credits)), null));
+        when(this.githubApiClient.get("https://api.github.com/users/ciaens", TOKEN))
+            .thenReturn(new GithubResponse("{\"login\": \"ciaens\", \"name\": \"Clément Christiaens\"}", null));
+        when(this.githubApiClient.get("https://api.github.com/users/nobody", TOKEN))
+            .thenReturn(new GithubResponse("{\"login\": \"nobody\", \"name\": null}", null));
+        when(this.githubApiClient.get("https://api.github.com/users/broken", TOKEN))
+            .thenThrow(new SecurityAdvisoryException("Unreachable"));
+
+        List<SecurityAdvisory> advisories = this.importer.importAdvisories(null);
+
+        List<Credit> expected = List.of(new Credit("Clément Christiaens", "finder"), new Credit("@nobody", "reporter"),
+            new Credit("@broken", "analyst"));
+        assertEquals(expected, advisories.get(0).getCredits());
+        assertEquals(expected, advisories.get(1).getCredits());
+        // The display name of a user is only asked once per import.
+        verify(this.githubApiClient).get("https://api.github.com/users/ciaens", TOKEN);
+        assertEquals("Failed to get the display name of the GitHub user [broken]: [Unreachable].",
+            this.logCapture.getMessage(0));
+    }
+
+    private static String credit(String login, String type)
+    {
+        return "{\"user\": {\"login\": \"" + login + "\", \"id\": 1}, \"type\": \"" + type
+            + "\", \"state\": \"accepted\"}";
+    }
+
+    private static String advisory(String ghsaId, String updatedAt, String... extraFields)
     {
         return "{"
             + "\"ghsa_id\": \"" + ghsaId + "\","
             + "\"html_url\": \"https://github.com/xwiki/xwiki-platform/security/advisories/" + ghsaId + "\","
             + "\"state\": \"published\","
+            + String.join("", List.of(extraFields).stream().map(field -> field + ',').toList())
             + "\"updated_at\": \"" + updatedAt + "\""
             + "}";
     }
