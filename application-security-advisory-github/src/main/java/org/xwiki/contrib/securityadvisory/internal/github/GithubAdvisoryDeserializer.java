@@ -35,14 +35,17 @@ import jakarta.inject.Singleton;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.xwiki.component.annotation.Component;
+import org.xwiki.contrib.securityadvisory.Credit;
 import org.xwiki.contrib.securityadvisory.ExternalUser;
 import org.xwiki.contrib.securityadvisory.ImpactedPackage;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
+import org.xwiki.contrib.securityadvisory.Weakness;
 import org.xwiki.contrib.securityadvisory.github.Advisory;
 import org.xwiki.contrib.securityadvisory.github.CVSSSeverity;
+import org.xwiki.contrib.securityadvisory.github.GithubCredit;
 import org.xwiki.contrib.securityadvisory.github.GithubUser;
 import org.xwiki.contrib.securityadvisory.github.PackageVulnerability;
 import org.xwiki.contrib.securityadvisory.github.GithubState;
@@ -70,6 +73,12 @@ public class GithubAdvisoryDeserializer
      */
     public static final String EXTERNAL_SYSTEM_HINT = "github";
 
+    /**
+     * Prefix of the name of a credit whose display name still has to be resolved: the rest of the name is the login of
+     * the credited GitHub user.
+     */
+    static final String LOGIN_PREFIX = "@";
+
     private static final String LOWER_INCLUSIVE = ">=";
 
     private static final String LOWER_EXCLUSIVE = ">";
@@ -84,6 +93,10 @@ public class GithubAdvisoryDeserializer
     private static final String LIST_SEPARATOR = ",";
     private static final String GITHUB_URL = "https://github.com/";
     private static final String SLASH = "/";
+
+    private static final String ACCEPTED_CREDIT = "accepted";
+
+    private static final String ADVISORIES_PATH = "/security/advisories/";
 
     @Inject
     private Logger logger;
@@ -186,7 +199,10 @@ public class GithubAdvisoryDeserializer
             .setProduct(findProductFromAdvisoryURL(githubAdvisory.htmlUrl()))
             .setState(isPublished ? SecurityAdvisory.State.DISCLOSED : SecurityAdvisory.State.DRAFT)
             .setComputeEmbargoDate(!isPublished)
-            .setExternalUsers(getExternalUsers(githubAdvisory));
+            .setExternalUsers(getExternalUsers(githubAdvisory))
+            .setSourceRepository(StringUtils.substringBefore(githubAdvisory.htmlUrl(), ADVISORIES_PATH))
+            .setWeaknesses(getWeaknesses(githubAdvisory))
+            .setCredits(getCredits(githubAdvisory));
 
         if (githubAdvisory.cvssSeverities() != null) {
             CVSSSeverity severity = (githubAdvisory.cvssSeverities().cvssV4().vectorString() != null)
@@ -366,5 +382,53 @@ public class GithubAdvisoryDeserializer
             isUpperInclusive ? upperPart.substring(2).trim() : upperPart.substring(1).trim();
 
         return left + lowerVersion + LIST_SEPARATOR + upperVersion + right;
+    }
+
+    private List<Weakness> getWeaknesses(Advisory githubAdvisory)
+    {
+        if (githubAdvisory.cwes() == null) {
+            return List.of();
+        }
+        return githubAdvisory.cwes().stream()
+            .filter(cwe -> cwe != null && StringUtils.isNotBlank(cwe.cweId()))
+            .map(cwe -> new Weakness(cwe.cweId(), cwe.name()))
+            .toList();
+    }
+
+    /**
+     * Only the accepted credits are shown in the GitHub advisory. Their name is the login of the credited user prefixed
+     * by {@link #LOGIN_PREFIX}, until the importer resolves their display name.
+     */
+    private List<Credit> getCredits(Advisory githubAdvisory)
+    {
+        if (githubAdvisory.creditsDetailed() == null) {
+            return List.of();
+        }
+        List<Credit> credits = new ArrayList<>();
+        for (GithubCredit credit : githubAdvisory.creditsDetailed()) {
+            if (credit != null && credit.user() != null && StringUtils.isNotBlank(credit.user().login())
+                && ACCEPTED_CREDIT.equals(credit.state()))
+            {
+                // GitHub writes the credit types with an underscore, e.g. remediation_developer, where the CVE record
+                // format uses a space.
+                credits.add(new Credit(LOGIN_PREFIX + credit.user().login(),
+                    StringUtils.replace(credit.type(), "_", " ")));
+            }
+        }
+        return credits;
+    }
+
+    /**
+     * @param response the JSON of a GitHub user, as returned by the GitHub REST API
+     * @return the display name of the user, or {@code null} if they don't have one
+     * @throws SecurityAdvisoryException if the JSON cannot be read
+     */
+    public String getUserDisplayName(String response) throws SecurityAdvisoryException
+    {
+        try {
+            return StringUtils.trimToNull(this.objectMapper.readTree(response).path("name").asText(null));
+        } catch (JsonProcessingException e) {
+            throw new SecurityAdvisoryException("Error while processing the JSON of a GitHub user", e);
+        }
     }
 }

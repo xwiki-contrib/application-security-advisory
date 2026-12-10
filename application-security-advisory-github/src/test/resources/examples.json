@@ -382,7 +382,22 @@
 
     ],
     "credits_detailed": [
-
+      {
+        "user": {
+          "login": "ciaens",
+          "id": 1234
+        },
+        "type": "remediation_developer",
+        "state": "accepted"
+      },
+      {
+        "user": {
+          "login": "pending",
+          "id": 5678
+        },
+        "type": "finder",
+        "state": "pending"
+      }
     ],
     "collaborating_users": [
 

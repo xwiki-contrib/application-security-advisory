@@ -22,6 +22,7 @@ package org.xwiki.contrib.securityadvisory.internal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -38,12 +39,15 @@ import org.metaeffekt.core.security.cvss.CvssVector;
 import org.slf4j.Logger;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.rendering.markdown.commonmark12.internal.CommonMark12SyntaxProvider;
+import org.xwiki.contrib.securityadvisory.AdvisoryReference;
+import org.xwiki.contrib.securityadvisory.Credit;
 import org.xwiki.contrib.securityadvisory.ExternalUser;
 import org.xwiki.contrib.securityadvisory.ImpactedPackage;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.VersionReleasedManager;
+import org.xwiki.contrib.securityadvisory.Weakness;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportedEvent;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportingEvent;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryStateChangedEvent;
@@ -175,7 +179,21 @@ public class DefaultSecurityAdvisoriesManager implements SecurityAdvisoriesManag
                         SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_PRODUCT))
                     .setSeverity(xObject.getStringValue(
                         SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_CVSS))
+                    .setTitle(document.getTitle())
                     .setContent(document.getContent())
+                    .setCveDescription(xObject.getLargeStringValue(
+                        SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_CVE_DESCRIPTION))
+                    .setSourceRepository(xObject.getStringValue(
+                        SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_SOURCE_REPOSITORY))
+                    .setWorkaround(xObject.getLargeStringValue(
+                        SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_WORKAROUND))
+                    .setSolution(xObject.getLargeStringValue(
+                        SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_SOLUTION))
+                    .setConfiguration(xObject.getLargeStringValue(
+                        SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_CONFIGURATION))
+                    .setWeaknesses(readWeaknesses(document))
+                    .setCredits(readCredits(document))
+                    .setReferences(readReferences(document))
                     .setAuthor(document.getAuthors().getEffectiveMetadataAuthor())
                     .setAssignee(this.userPropertyConverter.resolve(
                         xObject.getLargeStringValue(
@@ -443,6 +461,8 @@ public class DefaultSecurityAdvisoriesManager implements SecurityAdvisoriesManag
             setObjectValues(securityAdvisory, object, newObject);
 
             writeVulnerablePackages(document, securityAdvisory.getVulnerablePackages());
+            writeWeaknesses(document, securityAdvisory.getWeaknesses());
+            writeCredits(document, securityAdvisory.getCredits());
             writeExternalUsersAndAssignee(document, object, securityAdvisory);
             // The advisory is imported again each time it's updated in the external system, even when the update
             // doesn't concern the imported data: saving it then would only create an empty revision.
@@ -640,6 +660,11 @@ public class DefaultSecurityAdvisoriesManager implements SecurityAdvisoriesManag
             securityAdvisory.getProduct());
         object.setStringValue(SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_CVE_ID,
             securityAdvisory.getCveId());
+        // An importer that doesn't know the source repository keeps the one entered by hand.
+        if (securityAdvisory.getSourceRepository() != null) {
+            object.setStringValue(SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_SOURCE_REPOSITORY,
+                securityAdvisory.getSourceRepository());
+        }
         if (newObject) {
             object.setIntValue(SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_COMPUTE_EMBARGO_DATE,
                 securityAdvisory.isComputeEmbargoDate() ? 1 : 0);
@@ -797,5 +822,74 @@ public class DefaultSecurityAdvisoriesManager implements SecurityAdvisoriesManag
         Optional<Date> optionalDate = (latestReleasedDate != null) ? Optional.of(latestReleasedDate) : Optional.empty();
         return new ImpactedPackage(ecosystem, packageId, vulnerableRanges, patchedVersions, releasedVersions,
             optionalDate);
+    }
+
+    private List<Weakness> readWeaknesses(XWikiDocument document)
+    {
+        return document.getXObjects(WeaknessClassMandatoryDocumentInitializer.CLASS_REFERENCE).stream()
+            .filter(Objects::nonNull)
+            .map(object -> new Weakness(object.getStringValue(WeaknessClassMandatoryDocumentInitializer.CWE_ID),
+                object.getStringValue(WeaknessClassMandatoryDocumentInitializer.NAME)))
+            .toList();
+    }
+
+    private List<Credit> readCredits(XWikiDocument document)
+    {
+        return document.getXObjects(CreditClassMandatoryDocumentInitializer.CLASS_REFERENCE).stream()
+            .filter(Objects::nonNull)
+            .map(object -> new Credit(object.getStringValue(CreditClassMandatoryDocumentInitializer.NAME),
+                object.getStringValue(CreditClassMandatoryDocumentInitializer.TYPE)))
+            .toList();
+    }
+
+    private List<AdvisoryReference> readReferences(XWikiDocument document)
+    {
+        List<AdvisoryReference> references = new ArrayList<>();
+        for (BaseObject object : document.getXObjects(ReferenceClassMandatoryDocumentInitializer.CLASS_REFERENCE)) {
+            if (object != null) {
+                String kind = object.getStringValue(ReferenceClassMandatoryDocumentInitializer.KIND);
+                references.add(new AdvisoryReference(
+                    StringUtils.isBlank(kind) ? AdvisoryReference.Kind.CUSTOM
+                        : AdvisoryReference.Kind.valueOf(kind.toUpperCase(Locale.ROOT)),
+                    object.getStringValue(ReferenceClassMandatoryDocumentInitializer.URL),
+                    object.getStringValue(ReferenceClassMandatoryDocumentInitializer.NAME)));
+            }
+        }
+        return references;
+    }
+
+    /**
+     * Replace the weaknesses of the document by the imported ones, unless they're the same.
+     */
+    private void writeWeaknesses(XWikiDocument document, List<Weakness> weaknesses) throws XWikiException
+    {
+        if (weaknesses.equals(readWeaknesses(document))) {
+            return;
+        }
+        document.removeXObjects(WeaknessClassMandatoryDocumentInitializer.CLASS_REFERENCE);
+        XWikiContext context = this.contextProvider.get();
+        for (Weakness weakness : weaknesses) {
+            BaseObject object =
+                document.newXObject(WeaknessClassMandatoryDocumentInitializer.CLASS_REFERENCE, context);
+            object.setStringValue(WeaknessClassMandatoryDocumentInitializer.CWE_ID, weakness.id());
+            object.setStringValue(WeaknessClassMandatoryDocumentInitializer.NAME, weakness.name());
+        }
+    }
+
+    /**
+     * Replace the credits of the document by the imported ones, unless they're the same.
+     */
+    private void writeCredits(XWikiDocument document, List<Credit> credits) throws XWikiException
+    {
+        if (credits.equals(readCredits(document))) {
+            return;
+        }
+        document.removeXObjects(CreditClassMandatoryDocumentInitializer.CLASS_REFERENCE);
+        XWikiContext context = this.contextProvider.get();
+        for (Credit credit : credits) {
+            BaseObject object = document.newXObject(CreditClassMandatoryDocumentInitializer.CLASS_REFERENCE, context);
+            object.setStringValue(CreditClassMandatoryDocumentInitializer.NAME, credit.name());
+            object.setStringValue(CreditClassMandatoryDocumentInitializer.TYPE, credit.type());
+        }
     }
 }

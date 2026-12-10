@@ -31,7 +31,6 @@ import javax.inject.Provider;
 import javax.inject.Singleton;
 
 import org.xwiki.component.annotation.Component;
-import org.xwiki.contrib.securityadvisory.AdvisoryImporter;
 import org.xwiki.contrib.securityadvisory.ExternalUser;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
@@ -40,6 +39,7 @@ import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.VersionReleasedManager;
 import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinkChecker;
 import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinksCheckJobManager;
+import org.xwiki.contrib.securityadvisory.internal.AdvisoryImportSaver;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoriesPublicationJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.contrib.securityadvisory.internal.SecurityAdvisoryDataMigrator;
@@ -48,6 +48,10 @@ import org.xwiki.contrib.securityadvisory.internal.SecurityAdvisoryMigrationRequ
 import org.xwiki.contrib.securityadvisory.internal.assignee.AssigneeResolutionJobManager;
 import org.xwiki.contrib.securityadvisory.internal.assignee.AssigneeResolver;
 import org.xwiki.contrib.securityadvisory.internal.assignee.ExternalUserMappingStore;
+import org.xwiki.contrib.securityadvisory.internal.cve.CveReadinessChecker;
+import org.xwiki.contrib.securityadvisory.internal.cve.CveReadinessProblem;
+import org.xwiki.contrib.securityadvisory.internal.cve.CveRecordExporter;
+import org.xwiki.contrib.securityadvisory.internal.reimport.AdvisoriesReimportJobManager;
 import org.xwiki.job.Job;
 import org.xwiki.job.JobException;
 import org.xwiki.job.JobExecutor;
@@ -91,8 +95,6 @@ public class SecurityAdvisoryScriptService implements ScriptService
     @Inject
     private VersionReleasedManager versionReleasedManager;
 
-    @Inject
-    private AdvisoryImporter advisoryImporter;
 
     @Inject
     private SecurityAdvisoryDataMigrator dataMigrator;
@@ -126,6 +128,12 @@ public class SecurityAdvisoryScriptService implements ScriptService
     private AdvisoryLinksCheckJobManager advisoryLinksCheckJobManager;
 
     @Inject
+    private AdvisoriesReimportJobManager advisoriesReimportJobManager;
+
+    @Inject
+    private AdvisoryImportSaver advisoryImportSaver;
+
+    @Inject
     private AdvisoryLinkChecker advisoryLinkChecker;
 
     @Inject
@@ -136,6 +144,12 @@ public class SecurityAdvisoryScriptService implements ScriptService
 
     @Inject
     private SecurityAdvisoryConfiguration configuration;
+
+    @Inject
+    private CveReadinessChecker cveReadinessChecker;
+
+    @Inject
+    private CveRecordExporter cveRecordExporter;
 
     /**
      * Create a new unique advisory reference.
@@ -164,12 +178,7 @@ public class SecurityAdvisoryScriptService implements ScriptService
     public DocumentReference importAndSaveAdvisory(String externalAdvisoryUrl)
         throws SecurityAdvisoryException
     {
-        SecurityAdvisory securityAdvisory = this.advisoryImporter.importAdvisory(externalAdvisoryUrl);
-        this.securityAdvisoriesManager.writeAdvisory(securityAdvisory);
-        if (this.versionReleasedManager.updateReleasedVersions(securityAdvisory)) {
-            this.securityAdvisoriesManager.writeAdvisoryImpactedPackagesReleaseInformation(securityAdvisory);
-        }
-        return securityAdvisory.getHolderReference();
+        return this.advisoryImportSaver.importAndSave(externalAdvisoryUrl);
     }
 
     /**
@@ -577,10 +586,90 @@ public class SecurityAdvisoryScriptService implements ScriptService
         return isAdministrator(this.contextProvider.get()) ? this.advisoryLinksCheckJobManager.getCheckStatus() : null;
     }
 
+    /**
+     * Start a background job importing again all the advisories that the importer still updates, i.e. the entries
+     * whose advisory link points to a GitHub advisory and that are neither disclosed nor discarded, to get their latest
+     * data, including the data of their CVE record. The entries preventing the override of their data are left
+     * unchanged. If such a job is already running, its status is returned instead. Only wiki administrators can start
+     * it, from a script written by a wiki administrator that didn't drop its permissions.
+     *
+     * @return the status of the started job, or of the running one
+     * @throws AccessDeniedException if the current user or the author of the calling script is not a wiki
+     *     administrator, or if the calling script dropped its permissions
+     * @throws JobException in case of problem to start the job
+     * @since 2.3.4
+     */
+    public JobStatus startAdvisoriesReimport() throws AccessDeniedException, JobException
+    {
+        XWikiContext context = this.contextProvider.get();
+        if (!isAdministrator(context)) {
+            throw new AccessDeniedException(Right.ADMIN, context.getUserReference(), context.getWikiReference());
+        }
+        return this.advisoriesReimportJobManager.startReimport();
+    }
+
+    /**
+     * The log of the import lists security entries, so only wiki administrators can get it, from a script written by a
+     * wiki administrator that didn't drop its permissions.
+     *
+     * @return the status of the currently running or last executed import of all the advisories, or {@code null} if
+     *     it has never been run, or if the current user or the author of the calling script is not a wiki
+     *     administrator, or if the calling script dropped its permissions
+     * @since 2.3.4
+     */
+    public JobStatus getAdvisoriesReimportStatus()
+    {
+        return isAdministrator(this.contextProvider.get()) ? this.advisoriesReimportJobManager.getReimportStatus()
+            : null;
+    }
+
     private boolean isAdministrator(XWikiContext context)
     {
         return !context.hasDroppedPermissions() && this.authorization.hasAccess(Right.ADMIN, context.getWikiReference())
             && this.authorizationManager.hasAccess(Right.ADMIN, context.getAuthorReference(),
                 context.getWikiReference());
+    }
+
+    /**
+     * List the reasons why the given advisory cannot be exported as a CVE record yet. They're only reported from the
+     * {@code COMPLETED} state on, and to users who can view the advisory.
+     *
+     * @param advisoryReference the reference of the advisory
+     * @return the reasons why the advisory cannot be exported, empty if it can or if its state is before
+     *     {@code COMPLETED} or {@code DISCARDED}
+     * @throws SecurityAdvisoryException in case of problem to load the advisory
+     * @throws AccessDeniedException if the current user or the author of the calling script cannot view the advisory
+     * @since 2.3.4
+     */
+    public List<CveReadinessProblem> getCveReadinessProblems(DocumentReference advisoryReference)
+        throws SecurityAdvisoryException, AccessDeniedException
+    {
+        this.authorization.checkAccess(Right.VIEW, advisoryReference);
+        Optional<SecurityAdvisory> advisory = this.securityAdvisoriesManager.loadAdvisory(advisoryReference);
+        if (advisory.isEmpty() || !this.cveReadinessChecker.isChecked(advisory.get())) {
+            return List.of();
+        }
+        return this.cveReadinessChecker.check(advisory.get());
+    }
+
+    /**
+     * Export the given advisory as its CVE record: the CNA container of the CVE JSON record format, as submitted to
+     * CVE Services.
+     *
+     * @param advisoryReference the reference of the advisory
+     * @return the JSON of the CVE record
+     * @throws SecurityAdvisoryException if the advisory cannot be loaded, or if it's not ready for its CVE record (see
+     *     {@link #getCveReadinessProblems(DocumentReference)})
+     * @throws AccessDeniedException if the current user or the author of the calling script cannot view the advisory
+     * @since 2.3.4
+     */
+    public String exportCveRecord(DocumentReference advisoryReference)
+        throws SecurityAdvisoryException, AccessDeniedException
+    {
+        this.authorization.checkAccess(Right.VIEW, advisoryReference);
+        SecurityAdvisory advisory = this.securityAdvisoriesManager.loadAdvisory(advisoryReference)
+            .orElseThrow(() -> new SecurityAdvisoryException(
+                String.format("The page [%s] does not hold any advisory.", advisoryReference)));
+        return this.cveRecordExporter.export(advisory);
     }
 }

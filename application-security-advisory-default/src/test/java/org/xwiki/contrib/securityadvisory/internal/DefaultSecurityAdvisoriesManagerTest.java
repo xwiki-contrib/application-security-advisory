@@ -28,9 +28,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.InOrder;
 import org.xwiki.bridge.event.DocumentCreatedEvent;
+import org.xwiki.contrib.securityadvisory.AdvisoryReference;
+import org.xwiki.contrib.securityadvisory.Credit;
 import org.xwiki.contrib.securityadvisory.ExternalUser;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
+import org.xwiki.contrib.securityadvisory.Weakness;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportedEvent;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportingEvent;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryStateChangedEvent;
@@ -281,6 +284,54 @@ class DefaultSecurityAdvisoriesManagerTest
         XWikiDocument document = getAdvisoryObject().getOwnerDocument();
         assertNotEquals(version, document.getVersion());
         assertEquals("Content edited in GitHub", document.getContent());
+    }
+
+    @Test
+    void writeAdvisoryReplacesOnlyTheImportedCveData() throws Exception
+    {
+        this.manager.writeAdvisory(importedAdvisory()
+            .setSourceRepository("https://github.com/xwiki/xwiki-platform")
+            .setWeaknesses(List.of(new Weakness("CWE-94", "Improper Control of Generation of Code")))
+            .setCredits(List.of(new Credit("Clément Christiaens", "finder"))));
+
+        // The CVE data that isn't imported is entered by hand.
+        XWikiContext context = this.oldcore.getXWikiContext();
+        BaseObject advisoryObject = getAdvisoryObject();
+        XWikiDocument document = advisoryObject.getOwnerDocument();
+        advisoryObject.setLargeStringValue(
+            SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_CVE_DESCRIPTION, "CVE description");
+        advisoryObject.setLargeStringValue(SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_WORKAROUND,
+            "Workaround");
+        advisoryObject.setLargeStringValue(SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_SOLUTION,
+            "Solution");
+        advisoryObject.setLargeStringValue(
+            SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_CONFIGURATION, "Configuration");
+        BaseObject patch = document.newXObject(ReferenceClassMandatoryDocumentInitializer.CLASS_REFERENCE, context);
+        patch.setStringValue(ReferenceClassMandatoryDocumentInitializer.KIND, "patch");
+        patch.setStringValue(ReferenceClassMandatoryDocumentInitializer.URL, "https://github.com/commit");
+        BaseObject custom = document.newXObject(ReferenceClassMandatoryDocumentInitializer.CLASS_REFERENCE, context);
+        custom.setStringValue(ReferenceClassMandatoryDocumentInitializer.URL, "https://example.org");
+        custom.setStringValue(ReferenceClassMandatoryDocumentInitializer.NAME, "Example");
+        this.oldcore.getSpyXWiki().saveDocument(document, context);
+
+        this.manager.writeAdvisory(importedAdvisory()
+            .setSourceRepository("https://github.com/xwiki/xwiki-commons")
+            .setWeaknesses(List.of(new Weakness("CWE-79", "Cross-site Scripting")))
+            .setCredits(List.of(new Credit("@reporter", "reporter"))));
+
+        SecurityAdvisory advisory = this.manager.loadAdvisory(ADVISORY_REFERENCE).orElseThrow();
+        assertEquals("Title", advisory.getTitle());
+        assertEquals("https://github.com/xwiki/xwiki-commons", advisory.getSourceRepository());
+        assertEquals(List.of(new Weakness("CWE-79", "Cross-site Scripting")), advisory.getWeaknesses());
+        assertEquals(List.of(new Credit("@reporter", "reporter")), advisory.getCredits());
+        assertEquals("CVE description", advisory.getCveDescription());
+        assertEquals("Workaround", advisory.getWorkaround());
+        assertEquals("Solution", advisory.getSolution());
+        assertEquals("Configuration", advisory.getConfiguration());
+        assertEquals(List.of(
+            new AdvisoryReference(AdvisoryReference.Kind.PATCH, "https://github.com/commit", ""),
+            new AdvisoryReference(AdvisoryReference.Kind.CUSTOM, "https://example.org", "Example")),
+            advisory.getReferences());
     }
 
     private XWikiDocument createAdvisory(DocumentReference reference, String state) throws Exception

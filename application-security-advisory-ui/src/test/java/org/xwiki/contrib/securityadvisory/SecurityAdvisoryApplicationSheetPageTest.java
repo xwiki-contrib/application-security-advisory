@@ -20,6 +20,7 @@
 package org.xwiki.contrib.securityadvisory;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import org.jsoup.nodes.Document;
@@ -28,6 +29,8 @@ import org.jsoup.select.Elements;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.xwiki.container.servlet.HttpServletRequestStub;
+import org.xwiki.container.servlet.HttpServletResponseStub;
+import org.xwiki.contrib.securityadvisory.internal.cve.CveReadinessProblem;
 import org.xwiki.contrib.securityadvisory.script.SecurityAdvisoryScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.localization.Translation;
@@ -48,8 +51,10 @@ import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
 import com.xpn.xwiki.objects.classes.BaseClass;
 import com.xpn.xwiki.web.XWikiServletRequestStub;
+import com.xpn.xwiki.web.XWikiServletResponseStub;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -104,6 +109,32 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
     private static final String JSON_RESPONSE_SELECTOR = ".json-response-stub";
 
     private static final String VALID_TOKEN = "valid";
+
+    private static final String CLASS_PREFIX = "SecurityAdvisoryApplication.Code.SecurityAdvisory";
+
+    private static final String WEAKNESS_CLASS = CLASS_PREFIX + "WeaknessClass";
+
+    private static final String CREDIT_CLASS = CLASS_PREFIX + "CreditClass";
+
+    private static final String REFERENCE_CLASS = CLASS_PREFIX + "ReferenceClass";
+
+    private static final String COMPLETED = "COMPLETED";
+
+    private static final String HAS_EDIT = "hasEdit";
+
+    private static final String CVE_READINESS_SELECTOR = ".securityadvisory-cve-readiness li";
+
+    private static final String CVE_DOWNLOAD_SELECTOR = ".securityadvisory-cve-download";
+
+    private static final String NAME = "name";
+
+    private static final String KIND = "kind";
+
+    private static final String URL = "url";
+
+    private static final String CVE_DESCRIPTION = "cveDescription";
+
+    private static final String CVE_RECORD = "{\"dataType\": \"CVE_RECORD\"}";
 
     private LocalizationScriptService localizationScriptService;
 
@@ -294,6 +325,157 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
         assertEquals("securityadvisoryapplication.sheet.disclose.hiddenDuplicates", response.text());
     }
 
+    @Test
+    void displayCveReadinessProblemsToEditors() throws Exception
+    {
+        registerVelocityTool(HAS_EDIT, true);
+        String key = "securityadvisoryapplication.cve.readiness.invalidCveId";
+        when(this.securityAdvisoryScriptService.getCveReadinessProblems(ADVISORY)).thenReturn(List.of(
+            new CveReadinessProblem("missingCveId", List.of()),
+            new CveReadinessProblem("invalidCveId", List.of("<em>CVE</em>"))));
+        when(this.localizationScriptService.render(anyString(), anyCollection()))
+            .thenAnswer(invocation -> invocation.getArgument(0) + " " + invocation.getArgument(1));
+
+        Document html = renderAdvisory(COMPLETED);
+
+        assertEquals(List.of("securityadvisoryapplication.cve.readiness.missingCveId []", key + " [<em>CVE</em>]"),
+            html.select(CVE_READINESS_SELECTOR).eachText());
+        assertEquals(List.of(), html.select(CVE_DOWNLOAD_SELECTOR).eachText());
+    }
+
+    @Test
+    void displayCveReadinessProblemsOnlyToEditorsOfCompletedAdvisories() throws Exception
+    {
+        when(this.securityAdvisoryScriptService.getCveReadinessProblems(ADVISORY))
+            .thenReturn(List.of(new CveReadinessProblem("missingCveId", List.of())));
+
+        assertEquals(List.of(), renderAdvisory(COMPLETED).select(CVE_READINESS_SELECTOR).eachText());
+
+        registerVelocityTool(HAS_EDIT, true);
+        assertEquals(List.of(), renderAdvisory("DRAFT").select(CVE_READINESS_SELECTOR).eachText());
+        verify(this.securityAdvisoryScriptService).getCveReadinessProblems(ADVISORY);
+    }
+
+    @Test
+    void displayCveDownloadOfReadyAdvisories() throws Exception
+    {
+        Document html = renderAdvisory(COMPLETED);
+
+        assertEquals(List.of("/xwiki/bin/get/SecurityAdvisoryApplication/Data/Advisory?cveRecord=1"),
+            html.select(CVE_DOWNLOAD_SELECTOR).eachAttr("href"));
+        assertEquals(List.of(), renderAdvisory("DRAFT").select(CVE_DOWNLOAD_SELECTOR).eachText());
+    }
+
+    @Test
+    void viewCveData() throws Exception
+    {
+        Document html = renderAdvisory(COMPLETED, object -> {
+            object.setLargeStringValue(CVE_DESCRIPTION, "First line\n<em>second</em> line");
+            object.setStringValue("sourceRepository", "https://github.com/xwiki/xwiki-platform");
+            object.setLargeStringValue("workaround", "javascript:alert(1)");
+        }, advisory -> {
+            addListItem(advisory, WEAKNESS_CLASS, Map.of("cweId", "CWE-94", NAME, "Code Injection"));
+            addListItem(advisory, WEAKNESS_CLASS, Map.of("cweId", "Other"));
+            addListItem(advisory, CREDIT_CLASS, Map.of(NAME, "Alice", "type", "finder"));
+            addListItem(advisory, REFERENCE_CLASS, Map.of(KIND, "patch", URL, "https://github.com/commit/1"));
+            addListItem(advisory, REFERENCE_CLASS,
+                Map.of(KIND, "issue", URL, "https://jira.xwiki.org/browse/XWIKI-1", NAME, "XWIKI-1"));
+            addListItem(advisory, REFERENCE_CLASS, Map.of(URL, "javascript:alert(1)", NAME, "Script"));
+        });
+
+        assertEquals("First line\n<em>second</em> line", html.selectFirst(".securityadvisory-cve-text").wholeText());
+        assertEquals(List.of("https://github.com/xwiki/xwiki-platform", "https://cwe.mitre.org/data/definitions/94.html",
+            "https://github.com/commit/1", "https://jira.xwiki.org/browse/XWIKI-1"),
+            html.select(".securityadvisory-cve dl a").eachAttr("href"));
+        assertEquals(List.of("CWE-94: Code Injection", "Other"),
+            html.select(".securityadvisory-cve-weaknesses li").eachText());
+        assertEquals(List.of("Alice (" + CREDIT_CLASS + "_type_finder)"),
+            html.select(".securityadvisory-cve-credits li").eachText());
+        assertEquals(List.of("XWIKI-1"), html.select(".securityadvisory-cve-references-issues li").eachText());
+        assertEquals(List.of("Script"), html.select(".securityadvisory-cve-references-others li").eachText());
+        assertEquals(List.of(), html.select("em").eachText());
+    }
+
+    @Test
+    void editCveData() throws Exception
+    {
+        this.context.setAction("edit");
+        this.context.put("display", "edit");
+
+        Document html = renderAdvisory(COMPLETED, object -> object.setLargeStringValue(CVE_DESCRIPTION, "Text"),
+            advisory -> {
+                addListItem(advisory, REFERENCE_CLASS, Map.of(KIND, "issue", URL, "https://jira.xwiki.org"));
+                addListItem(advisory, REFERENCE_CLASS, Map.of(KIND, "patch", URL, "https://github.com"));
+                advisory.removeXObject(advisory.getXObject(
+                    new DocumentReference("xwiki", CODE_SPACE, "SecurityAdvisoryReferenceClass"), 0));
+            });
+
+        String descriptionName = "SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_0_cveDescription";
+        assertEquals("Text", html.getElementsByAttributeValue(NAME, descriptionName).val());
+        assertEquals(List.of("label", "textarea"), html.select("[name=" + descriptionName + "], [for="
+            + descriptionName + "]").stream().map(Element::tagName).toList());
+        Element references = html.select(".securityadvisory-cve-list").get(2);
+        assertEquals(List.of(REFERENCE_CLASS + "_1_kind", REFERENCE_CLASS + "_1_url", REFERENCE_CLASS + "_1_name"),
+            references.select("tbody [name]").eachAttr(NAME));
+        assertEquals("patch", references.select("tbody select option[selected]").val());
+        assertEquals("https://github.com", references.select("tbody input").first().val());
+        assertEquals(List.of(REFERENCE_CLASS + "_1"), references.select("tbody [data-object]").eachAttr("data-object"));
+        assertEquals("2", references.selectFirst(".securityadvisory-cve-add").attr("data-next-number"));
+        assertEquals(List.of("updateOrCreate"), html.getElementsByAttributeValue(NAME, "objectPolicy").eachAttr("value"));
+        assertEquals(List.of(), html.select(CVE_DOWNLOAD_SELECTOR).eachText());
+    }
+
+    @Test
+    void downloadCveRecord() throws Exception
+    {
+        when(this.securityAdvisoryScriptService.exportCveRecord(ADVISORY)).thenReturn(CVE_RECORD);
+        HttpServletResponseStub response = spyResponse();
+        this.stubRequest.put("cveRecord", "1");
+        // Stands for the macro of the platform writing the response, defined by a template that the page test
+        // doesn't have.
+        this.contentPrefix = "{{velocity}}#macro(rawResponse $data $type)"
+            + "{{html clean=\"false\"}}<div class=\"raw-response-stub\" data-type=\"$type\">"
+            + "$escapetool.xml($data)</div>{{/html}}#end{{/velocity}}\n\n";
+
+        Element raw = renderAdvisory(COMPLETED, object -> object.setStringValue(CVE_ID, " CVE-2026-12345 "))
+            .selectFirst(".raw-response-stub");
+
+        assertEquals(CVE_RECORD, raw.text());
+        assertEquals("application/json", raw.attr("data-type"));
+        verify(response).setHeader("Content-Disposition", "attachment; filename=\"CVE-2026-12345.json\"");
+    }
+
+    @Test
+    void refuseDownloadingCveRecordOfAdvisoryNotReady() throws Exception
+    {
+        when(this.securityAdvisoryScriptService.getCveReadinessProblems(ADVISORY))
+            .thenReturn(List.of(new CveReadinessProblem("missingCveId", List.of())));
+        HttpServletResponseStub response = spyResponse();
+        this.stubRequest.put("cveRecord", "1");
+
+        Document html = renderAdvisory(COMPLETED);
+
+        verify(response).sendError(409, "securityadvisoryapplication.sheet.cve.notReady");
+        verify(this.securityAdvisoryScriptService, never()).exportCveRecord(any());
+        assertNull(html.selectFirst(".securityadvisory-cve"));
+    }
+
+    private HttpServletResponseStub spyResponse()
+    {
+        HttpServletResponseStub response = spy(this.stubResponse);
+        this.context.setResponse(new XWikiServletResponseStub(response));
+        return response;
+    }
+
+    private static void addListItem(XWikiDocument advisory, String className, Map<String, String> values)
+    {
+        BaseObject item = new BaseObject();
+        item.setXClassReference(new DocumentReference("xwiki", CODE_SPACE,
+            className.substring(className.lastIndexOf('.') + 1)));
+        values.forEach(item::setStringValue);
+        advisory.addXObject(item);
+    }
+
     private Document postDisclose() throws Exception
     {
         registerVelocityTool("hasEdit", true);
@@ -324,11 +506,18 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
 
     private Document renderAdvisory(String status, Consumer<BaseObject> objectSetup) throws Exception
     {
+        return renderAdvisory(status, objectSetup, advisory -> { });
+    }
+
+    private Document renderAdvisory(String status, Consumer<BaseObject> objectSetup,
+        Consumer<XWikiDocument> documentSetup) throws Exception
+    {
         XWikiDocument advisory = new XWikiDocument(ADVISORY);
         BaseObject advisoryObject = advisory.newXObject(ADVISORY_CLASS, this.context);
         advisoryObject.setStringValue("status", status);
         advisoryObject.setStringValue(ADVISORY_LINK_PROPERTY, ADVISORY_LINK);
         objectSetup.accept(advisoryObject);
+        documentSetup.accept(advisory);
         // The sheet is included with the advisory as the current document, which is what the sheet mechanism does
         // and what the sheet relies on to find the advisory object.
         advisory.setContent(this.contentPrefix

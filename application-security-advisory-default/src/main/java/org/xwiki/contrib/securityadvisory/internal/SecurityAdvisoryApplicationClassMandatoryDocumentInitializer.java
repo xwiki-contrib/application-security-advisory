@@ -37,6 +37,7 @@ import com.xpn.xwiki.objects.classes.ComputedFieldClass;
 import com.xpn.xwiki.objects.classes.ListClass;
 import com.xpn.xwiki.objects.classes.NumberClass;
 import com.xpn.xwiki.objects.classes.StaticListClass;
+import com.xpn.xwiki.objects.classes.TextAreaClass;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
@@ -104,6 +105,41 @@ public class SecurityAdvisoryApplicationClassMandatoryDocumentInitializer extend
      * @since 2.3.0
      */
     public static final String FIELD_ASSIGNEE = "assignee";
+
+    /**
+     * Field containing the short plain-text summary of the vulnerability written for the CVE record.
+     *
+     * @since 2.3.4
+     */
+    public static final String FIELD_CVE_DESCRIPTION = "cveDescription";
+
+    /**
+     * Field containing the URL of the source code repository of the product.
+     *
+     * @since 2.3.4
+     */
+    public static final String FIELD_SOURCE_REPOSITORY = "sourceRepository";
+
+    /**
+     * Field containing the workaround of the vulnerability, as plain text.
+     *
+     * @since 2.3.4
+     */
+    public static final String FIELD_WORKAROUND = "workaround";
+
+    /**
+     * Field containing the solution of the vulnerability, as plain text.
+     *
+     * @since 2.3.4
+     */
+    public static final String FIELD_SOLUTION = "solution";
+
+    /**
+     * Field containing the setup the vulnerability needs to be exploitable, as plain text.
+     *
+     * @since 2.3.4
+     */
+    public static final String FIELD_CONFIGURATION = "configuration";
 
     /**
      * Space where the UI code is located.
@@ -185,6 +221,12 @@ public class SecurityAdvisoryApplicationClassMandatoryDocumentInitializer extend
             StaticListClass.DISPLAYTYPE_SELECT, ListClass.DEFAULT_SEPARATOR);
         xclass.addBooleanField(PREVENT_OVERRIDE, PREVENT_OVERRIDE, CHECKBOX_INPUT, null, false);
         xclass.addUsersField(FIELD_ASSIGNEE, FIELD_ASSIGNEE, false);
+        xclass.addTextField(FIELD_SOURCE_REPOSITORY, FIELD_SOURCE_REPOSITORY, 255);
+        for (String plainTextField : List.of(FIELD_CVE_DESCRIPTION, FIELD_WORKAROUND, FIELD_SOLUTION,
+            FIELD_CONFIGURATION))
+        {
+            xclass.addTextAreaField(plainTextField, plainTextField, 80, 5, TextAreaClass.ContentType.PURE_TEXT);
+        }
 
         String titleFieldName = "title1";
         ComputedFieldClass titleFieldClass = new ComputedFieldClass();

@@ -193,6 +193,270 @@
    #set ($discard = $response.sendError(401, 'Wrong CSRF token'))
   #end
 #end
+## The data used only by the CVE record of the advisory. The CVE Readiness of the advisory is checked from its completion
+## on: before, its data is still being written.
+#set ($cveClassPrefix = 'SecurityAdvisoryApplication.Code.SecurityAdvisory')
+#set ($cveCheckedStatuses = ['COMPLETED', 'ANNOUNCED', 'DISCLOSABLE', 'DISCLOSED'])
+#set ($cveChecked = $cveCheckedStatuses.contains("$!object.getValue('status')"))
+## The values of the static list properties of the list items, as defined by their classes.
+#set ($cveListOptions = {
+  "${cveClassPrefix}CreditClass_type": ['finder', 'reporter', 'analyst', 'coordinator', 'remediation developer',
+    'remediation reviewer', 'remediation verifier', 'tool', 'sponsor', 'other'],
+  "${cveClassPrefix}ReferenceClass_kind": ['patch', 'issue', 'custom']
+})
+#macro (_initCveReadiness)
+  #if ($cveChecked &amp;&amp; !$editing)
+    #set ($cveProblems = $services.securityadvisory.getCveReadinessProblems($doc.documentReference))
+  #else
+    #set ($cveProblems = [])
+  #end
+  #set ($cveExportable = $cveChecked &amp;&amp; $cveProblems.isEmpty())
+#end
+## Warn the editors of the advisory about what keeps it from being exported as a CVE record.
+#macro (_displayCveReadiness)
+  #if ($hasEdit &amp;&amp; !$cveProblems.isEmpty())
+    &lt;div class="box warningmessage securityadvisory-cve-readiness"&gt;
+      &lt;p&gt;$escapetool.xml($services.localization.render('securityadvisoryapplication.cve.readiness.title'))&lt;/p&gt;
+      &lt;ul&gt;
+      #foreach ($cveProblem in $cveProblems)
+        &lt;li&gt;$escapetool.xml($services.localization.render($cveProblem.translationKey(), $cveProblem.parameters()))&lt;/li&gt;
+      #end
+      &lt;/ul&gt;
+    &lt;/div&gt;
+  #end
+#end
+#macro (_displayCveLabel $labelKey $hintKey $inputId)
+  &lt;dt&gt;
+    &lt;label#if ($editing &amp;&amp; $inputId) for="$escapetool.xml($inputId)"#end&gt;
+      $escapetool.xml($services.localization.render($labelKey))
+    &lt;/label&gt;
+    &lt;span class="xHint"&gt;$escapetool.xml($services.localization.render($hintKey))&lt;/span&gt;
+  &lt;/dt&gt;
+#end
+#macro (_displayCveNone)
+  &lt;span class="text-muted"&gt;$escapetool.xml($services.localization.render('securityadvisoryapplication.sheet.cve.none'))&lt;/span&gt;
+#end
+## Only the web links are displayed as links.
+#macro (_displayCveLink $url $label)
+  #if ($url.matches('(?i)https?://\S+'))
+    &lt;a href="$escapetool.xml($url)"&gt;$escapetool.xml($label)&lt;/a&gt;
+  #else
+    $escapetool.xml($label)
+  #end
+#end
+## Plain text properties of the advisory, whose line breaks are kept.
+#macro (_displayCveText $property $multiLine)
+  #set ($className = "${cveClassPrefix}ApplicationClass")
+  #set ($inputName = "${className}_${object.number}_$property")
+  #_displayCveLabel("${className}_$property" "${className}_${property}_hint" $inputName)
+  #set ($value = "$!object.getValue($property)")
+  &lt;dd&gt;
+  #if ($editing &amp;&amp; $multiLine)
+    &lt;textarea id="$escapetool.xml($inputName)" name="$escapetool.xml($inputName)" rows="5"
+      cols="80"&gt;$escapetool.xml($value)&lt;/textarea&gt;
+  #elseif ($editing)
+    &lt;input type="text" id="$escapetool.xml($inputName)" name="$escapetool.xml($inputName)"
+      value="$escapetool.xml($value)" /&gt;
+  #elseif ($value.trim() == '')
+    #_displayCveNone()
+  #elseif ($multiLine)
+    &lt;div class="securityadvisory-cve-text" style="white-space: pre-wrap"&gt;$escapetool.xml($value)&lt;/div&gt;
+  #else
+    #_displayCveLink($value.trim() $value)
+  #end
+  &lt;/dd&gt;
+#end
+## A row editing an item of a list: the number of the template of the new rows is replaced when adding a row.
+#macro (_displayCveListRow $className $properties $number $values)
+  &lt;tr#if ($values) data-existing="true"#end&gt;
+  #foreach ($property in $properties)
+    #set ($inputName = "${className}_${number}_$property")
+    #set ($inputLabel = $services.localization.render("${className}_$property"))
+    #set ($value = "$!values.get($property)")
+    #set ($options = $cveListOptions.get("${className}_$property"))
+    &lt;td&gt;
+    #if ($options)
+      &lt;select name="$escapetool.xml($inputName)" aria-label="$escapetool.xml($inputLabel)"&gt;
+      #foreach ($option in $options)
+        &lt;option value="$escapetool.xml($option)"#if ($option == $value) selected="selected"#end&gt;$escapetool.xml(
+          $services.localization.render("${className}_${property}_$option"))&lt;/option&gt;
+      #end
+      &lt;/select&gt;
+    #else
+      &lt;input type="text" name="$escapetool.xml($inputName)" value="$escapetool.xml($value)"
+        aria-label="$escapetool.xml($inputLabel)" /&gt;
+    #end
+    &lt;/td&gt;
+  #end
+    &lt;td&gt;
+      &lt;button type="button" class="btn btn-default btn-xs securityadvisory-cve-remove"
+        data-object="$escapetool.xml("${className}_$number")"&gt;$escapetool.xml(
+        $services.localization.render('securityadvisoryapplication.sheet.cve.remove'))&lt;/button&gt;
+    &lt;/td&gt;
+  &lt;/tr&gt;
+#end
+## Edit the items of a list, each held by an object of the given class. The objects are created and removed when saving
+## the advisory: the form asks for the creation of the objects it submits values for, and for the removal of the objects
+## listed as deleted.
+#macro (_editCveList $className $properties)
+  #set ($nextNumber = 0)
+  &lt;div class="securityadvisory-cve-list"&gt;
+    &lt;table class="table table-condensed"&gt;
+      &lt;thead&gt;
+        &lt;tr&gt;
+        #foreach ($property in $properties)
+          &lt;th&gt;$escapetool.xml($services.localization.render("${className}_$property"))&lt;/th&gt;
+        #end
+          &lt;th&gt;&lt;/th&gt;
+        &lt;/tr&gt;
+      &lt;/thead&gt;
+      &lt;tbody&gt;
+      #foreach ($listObject in $doc.getObjects($className))
+        #set ($values = {})
+        #foreach ($property in $properties)
+          #set ($discard = $values.put($property, "$!listObject.getValue($property)"))
+        #end
+        #_displayCveListRow($className $properties $listObject.number $values)
+        #if ($listObject.number &gt;= $nextNumber)
+          #set ($nextNumber = $listObject.number + 1)
+        #end
+      #end
+      &lt;/tbody&gt;
+    &lt;/table&gt;
+    &lt;template&gt;#_displayCveListRow($className $properties '__number__' false)&lt;/template&gt;
+    &lt;button type="button" class="btn btn-default btn-xs securityadvisory-cve-add"
+      data-next-number="$nextNumber"&gt;$escapetool.xml(
+      $services.localization.render('securityadvisoryapplication.sheet.cve.add'))&lt;/button&gt;
+  &lt;/div&gt;
+#end
+#macro (_displayCveWeaknesses)
+  #set ($className = "${cveClassPrefix}WeaknessClass")
+  #_displayCveLabel('securityadvisoryapplication.sheet.cve.weaknesses'
+    'securityadvisoryapplication.sheet.cve.weaknesses.hint' false)
+  &lt;dd&gt;
+  #set ($weaknesses = $doc.getObjects($className))
+  #if ($editing)
+    #_editCveList($className ['cweId', 'name'])
+  #elseif ($weaknesses.isEmpty())
+    #_displayCveNone()
+  #else
+    &lt;ul class="securityadvisory-cve-weaknesses"&gt;
+    #foreach ($weakness in $weaknesses)
+      #set ($cweId = "$!weakness.getValue('cweId').trim()")
+      #set ($cweLabel = $cweId)
+      #if ("$!weakness.getValue('name').trim()" != '')
+        #set ($cweLabel = "$cweId: $weakness.getValue('name').trim()")
+      #end
+      #if ($cweId.matches('CWE-\d+'))
+        &lt;li&gt;#_displayCveLink("https://cwe.mitre.org/data/definitions/${cweId.substring(4)}.html" $cweLabel)&lt;/li&gt;
+      #else
+        &lt;li&gt;$escapetool.xml($cweLabel)&lt;/li&gt;
+      #end
+    #end
+    &lt;/ul&gt;
+  #end
+  &lt;/dd&gt;
+#end
+#macro (_displayCveCredits)
+  #set ($className = "${cveClassPrefix}CreditClass")
+  #_displayCveLabel('securityadvisoryapplication.sheet.cve.credits' 'securityadvisoryapplication.sheet.cve.credits.hint'
+    false)
+  &lt;dd&gt;
+  #set ($credits = $doc.getObjects($className))
+  #if ($editing)
+    #_editCveList($className ['name', 'type'])
+  #elseif ($credits.isEmpty())
+    #_displayCveNone()
+  #else
+    &lt;ul class="securityadvisory-cve-credits"&gt;
+    #foreach ($credit in $credits)
+      &lt;li&gt;$escapetool.xml("$!credit.getValue('name')") ($escapetool.xml(
+        $services.localization.render("${className}_type_$!credit.getValue('type')")))&lt;/li&gt;
+    #end
+    &lt;/ul&gt;
+  #end
+  &lt;/dd&gt;
+#end
+#macro (_displayCveReferences)
+  #set ($className = "${cveClassPrefix}ReferenceClass")
+  #_displayCveLabel('securityadvisoryapplication.sheet.cve.references'
+    'securityadvisoryapplication.sheet.cve.references.hint' false)
+  &lt;dd&gt;
+  #set ($references = $doc.getObjects($className))
+  #if ($editing)
+    #_editCveList($className ['kind', 'url', 'name'])
+  #elseif ($references.isEmpty())
+    #_displayCveNone()
+  #else
+    ## The references of an unknown kind are listed with the other references, as when exporting the CVE record.
+    #set ($referenceKinds = {'patch': 'patches', 'issue': 'issues'})
+    #foreach ($group in ['patches', 'issues', 'others'])
+      #set ($groupReferences = [])
+      #foreach ($reference in $references)
+        #set ($kindGroup = $referenceKinds.get("$!reference.getValue('kind')"))
+        #if ("$!kindGroup" == $group || ("$!kindGroup" == '' &amp;&amp; $group == 'others'))
+          #set ($discard = $groupReferences.add($reference))
+        #end
+      #end
+      #if (!$groupReferences.isEmpty())
+        &lt;p&gt;$escapetool.xml($services.localization.render("securityadvisoryapplication.sheet.cve.references.$group"))&lt;/p&gt;
+        &lt;ul class="securityadvisory-cve-references-$group"&gt;
+        #foreach ($reference in $groupReferences)
+          #set ($url = "$!reference.getValue('url').trim()")
+          #set ($label = "$!reference.getValue('name').trim()")
+          #if ($label == '')
+            #set ($label = $url)
+          #end
+          &lt;li&gt;#_displayCveLink($url $label)&lt;/li&gt;
+        #end
+        &lt;/ul&gt;
+      #end
+    #end
+  #end
+  &lt;/dd&gt;
+#end
+#macro (_displayCveData)
+  &lt;div class="xform securityadvisory-cve"&gt;
+    &lt;h2&gt;$escapetool.xml($services.localization.render('securityadvisoryapplication.sheet.cve.title'))&lt;/h2&gt;
+    #if (!$editing &amp;&amp; $cveExportable)
+      &lt;p&gt;
+        &lt;a class="btn btn-default securityadvisory-cve-download"
+          href="$escapetool.xml($doc.getURL('get', 'cveRecord=1'))"
+          title="$escapetool.xml($services.localization.render('securityadvisoryapplication.sheet.cve.download.hint'))"&gt;$escapetool.xml(
+          $services.localization.render('securityadvisoryapplication.sheet.cve.download'))&lt;/a&gt;
+      &lt;/p&gt;
+    #end
+    &lt;dl&gt;
+      #_displayCveText('cveDescription' true)
+      #_displayCveText('sourceRepository' false)
+      #_displayCveWeaknesses()
+      #_displayCveCredits()
+      #_displayCveReferences()
+      #_displayCveText('workaround' true)
+      #_displayCveText('solution' true)
+      #_displayCveText('configuration' true)
+    &lt;/dl&gt;
+    #if ($editing)
+      ## Create the objects the form submits values for and that don't exist yet: the advisory object of a new
+      ## advisory, and the list items added in the form. The existing objects are still updated.
+      &lt;input type="hidden" name="objectPolicy" value="updateOrCreate" /&gt;
+    #end
+  &lt;/div&gt;
+#end
+#_initCveReadiness()
+## Download the CVE record of the advisory, when it is ready for it.
+#if (!$editing &amp;&amp; "$!request.get('cveRecord')" == '1')
+  #if ($cveExportable)
+    ## The CVE ID of an advisory ready for its CVE record is valid, and can be used as file name as is.
+    #set ($cveFileName = "$!object.getValue('cveId').trim()")
+    #set ($discard = $response.setHeader('Content-Disposition', "attachment; filename=""${cveFileName}.json"""))
+    #rawResponse($services.securityadvisory.exportCveRecord($doc.documentReference), 'application/json')
+  #else
+    #set ($discard = $response.sendError(409,
+      $services.localization.render('securityadvisoryapplication.sheet.cve.notReady')))
+  #end
+  #stop
+#end
 #_initReimport()
 #if (!$editing)
 ## Only the statuses having a next step message display one.
@@ -208,6 +472,7 @@ $escapetool.xml($services.localization.render($nextStepKey))
 ## Not parsed as wiki syntax: it would turn the URLs of the links to the external users profiles into links of their own.
 {{html clean="false"}}
 #_displayAdvisoryLinkWarning()
+#_displayCveReadiness()
 #displayUnmappedExternalUsers()
 #_displayReimportForm()
 {{/html}}
@@ -423,10 +688,12 @@ $escapetool.xml($services.localization.render($nextStepKey))
   #set ($discard = $object.set('status', 'DRAFT'))
   &lt;div class="hidden"&gt;
   $doc.display('status')
-  ## The advisory object only exists in the edited document: ask the save to create it from the submitted values.
-  &lt;input type="hidden" name="objectPolicy" value="updateOrCreate" /&gt;
   &lt;/div&gt;
 #end
+{{/html}}
+
+{{html clean="false"}}
+#_displayCveData()
 {{/html}}
 {{/velocity}}</content>
   <object>
@@ -547,6 +814,31 @@ require(['jquery', 'xwiki-meta'], function ($, xm) {
     });
   };
   
+  // Edit the lists of the CVE record data: an added row is created from the template of the list, with the next free
+  // object number, and the object of a removed row is deleted when saving, if it exists.
+  $(document).on('click', '.securityadvisory-cve-add', function () {
+    var button = $(this);
+    var number = parseInt(button.attr('data-next-number'), 10);
+    button.attr('data-next-number', number + 1);
+    var list = button.closest('.securityadvisory-cve-list');
+    var row = $(list.children('template').prop('content')).children('tr').clone();
+    row.find('[name]').each(function () {
+      this.name = this.name.replace('___number___', '_' + number + '_');
+    });
+    row.find('[data-object]').attr('data-object', function (index, value) {
+      return value.replace('___number__', '_' + number);
+    });
+    list.find('tbody').append(row);
+    row.find('input, select').first().trigger('focus');
+  });
+  $(document).on('click', '.securityadvisory-cve-remove', function () {
+    var row = $(this).closest('tr');
+    if (row.attr('data-existing')) {
+      $('&lt;input type="hidden" name="deletedObjects"&gt;').val($(this).attr('data-object'))
+        .appendTo(row.closest('.securityadvisory-cve-list'));
+    }
+    row.remove();
+  });
   var initialize = function () {
     $("button.btn-announce").on('click', function () {
       changeStatus('ANNOUNCED');

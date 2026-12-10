@@ -79,6 +79,36 @@ SecurityAdvisoryApplication.Code.SecurityAdvisoryImpactedPackageClass_releasedVe
 SecurityAdvisoryApplication.Code.SecurityAdvisoryImpactedPackageClass_latestReleasedDate=Date of latest released version
 SecurityAdvisoryApplication.Code.SecurityAdvisoryImpactedPackageClass_latestReleasedDate_hint=Computed date of the latest release found
 
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_cveDescription=CVE description
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_cveDescription_hint=Plain text description of the vulnerability published in its CVE record: what is vulnerable, how it can be exploited and what the impact is.
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_sourceRepository=Source repository
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_sourceRepository_hint=URL of the source code repository of the impacted product, e.g. https://github.com/xwiki/xwiki-platform
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_workaround=Workaround
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_workaround_hint=Optional plain text explaining how to protect against the vulnerability without upgrading.
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_solution=Solution
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_solution_hint=Optional plain text explaining how to fix the vulnerability, when upgrading to a patched version is not enough to describe it.
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_configuration=Configuration
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_configuration_hint=Optional plain text describing the configuration required for the vulnerability to be exploitable.
+SecurityAdvisoryApplication.Code.SecurityAdvisoryWeaknessClass_cweId=CWE ID
+SecurityAdvisoryApplication.Code.SecurityAdvisoryWeaknessClass_name=Name
+SecurityAdvisoryApplication.Code.SecurityAdvisoryCreditClass_name=Name
+SecurityAdvisoryApplication.Code.SecurityAdvisoryCreditClass_type=Type
+SecurityAdvisoryApplication.Code.SecurityAdvisoryCreditClass_type_finder=Finder
+SecurityAdvisoryApplication.Code.SecurityAdvisoryCreditClass_type_reporter=Reporter
+SecurityAdvisoryApplication.Code.SecurityAdvisoryCreditClass_type_analyst=Analyst
+SecurityAdvisoryApplication.Code.SecurityAdvisoryCreditClass_type_coordinator=Coordinator
+SecurityAdvisoryApplication.Code.SecurityAdvisoryCreditClass_type_remediation\ developer=Remediation developer
+SecurityAdvisoryApplication.Code.SecurityAdvisoryCreditClass_type_remediation\ reviewer=Remediation reviewer
+SecurityAdvisoryApplication.Code.SecurityAdvisoryCreditClass_type_remediation\ verifier=Remediation verifier
+SecurityAdvisoryApplication.Code.SecurityAdvisoryCreditClass_type_tool=Tool
+SecurityAdvisoryApplication.Code.SecurityAdvisoryCreditClass_type_sponsor=Sponsor
+SecurityAdvisoryApplication.Code.SecurityAdvisoryCreditClass_type_other=Other
+SecurityAdvisoryApplication.Code.SecurityAdvisoryReferenceClass_kind=Kind
+SecurityAdvisoryApplication.Code.SecurityAdvisoryReferenceClass_kind_patch=Patch
+SecurityAdvisoryApplication.Code.SecurityAdvisoryReferenceClass_kind_issue=Issue
+SecurityAdvisoryApplication.Code.SecurityAdvisoryReferenceClass_kind_custom=Other
+SecurityAdvisoryApplication.Code.SecurityAdvisoryReferenceClass_url=URL
+SecurityAdvisoryApplication.Code.SecurityAdvisoryReferenceClass_name=Name
 # Sheet keys
 securityadvisoryapplication.sheet.description=This page controls how Security Advisory Application pages are displayed in both view and edit modes.
 securityadvisoryapplication.sheet.noObject=The current page doesn't have the expected Security Advisory Application object.
@@ -143,6 +173,10 @@ SecurityAdvisoryApplication.Code.SecurityAdvisoryConfigurationClass_githubToken=
 SecurityAdvisoryApplication.Code.SecurityAdvisoryConfigurationClass_githubToken.hint=The Github token to use for importing security advisories
 SecurityAdvisoryApplication.Code.SecurityAdvisoryConfigurationClass_githubRepositoriesSlug=Github Repositories
 SecurityAdvisoryApplication.Code.SecurityAdvisoryConfigurationClass_githubRepositoriesSlug.hint=The list of Github repositories to use in automatic import. The value can be a repository slug in the form orga/repo (e.g. xwiki/xwiki-platform) or it can be an organization (e.g. xwiki).
+SecurityAdvisoryApplication.Code.SecurityAdvisoryConfigurationClass_cveVendor=CVE vendor
+SecurityAdvisoryApplication.Code.SecurityAdvisoryConfigurationClass_cveVendor.hint=The vendor of the impacted products, as published in the CVE records of the advisories (default: xwiki)
+SecurityAdvisoryApplication.Code.SecurityAdvisoryConfigurationClass_packageRepositories=Package repositories
+SecurityAdvisoryApplication.Code.SecurityAdvisoryConfigurationClass_packageRepositories.hint=The repositories serving the impacted packages, published as package collection URL in the CVE records, each in the form ecosystem=URL (e.g. maven=https://repo.maven.apache.org/maven2). The first repository of the ecosystem of a package serving one of its patched versions is used. When none is given for an ecosystem, Maven Central then the XWiki Nexus are used for Maven packages.
 
 # Administration - GitHub token management
 securityadvisoryapplication.admin.githubTokens.heading=GitHub Tokens
@@ -189,6 +223,12 @@ securityadvisoryapplication.admin.advisoryLinks.description=The importer matches
 securityadvisoryapplication.admin.advisoryLinks.button=Check the advisory links
 securityadvisoryapplication.admin.advisoryLinks.finish.success=The advisory links have been checked. See the log below for the entries to fix.
 securityadvisoryapplication.admin.advisoryLinks.finish.error=An error occurred while checking the advisory links. See the log below for details.
+securityadvisoryapplication.admin.advisoriesReimport.heading=Import the advisories again
+securityadvisoryapplication.admin.advisoriesReimport.summary=Import again all the advisories from GitHub
+securityadvisoryapplication.admin.advisoriesReimport.description=Import again from GitHub all the advisories that the importer still updates, i.e. the entries whose advisory link points to a GitHub advisory and that are neither disclosed nor discarded, to get their latest data. The advisories imported before version 2.3.4 get this way the data of their CVE record that GitHub provides: their weaknesses (CWE), their credits and their source repository. The entries preventing the override of their data are left unchanged. It runs as a background job.
+securityadvisoryapplication.admin.advisoriesReimport.button=Import the advisories again
+securityadvisoryapplication.admin.advisoriesReimport.finish.success=The advisories have been imported again.
+securityadvisoryapplication.admin.advisoriesReimport.finish.error=An error occurred while importing some advisories again. See the log below for details.
 job.log.label.securityadvisory.datamigration=Migration log
 
 # Sheet Explanations
@@ -209,6 +249,42 @@ securityadvisoryapplication.sheet.disclose.duplicates=This advisory cannot be di
 securityadvisoryapplication.sheet.disclose.hiddenDuplicates=This advisory cannot be disclosed: it is also held by other entries, which you are not allowed to view. Ask an administrator to merge them into this one, or to discard them, before disclosing it.
 securityadvisoryapplication.sheet.reimport=Import the advisory again from GitHub, to update this entry with its latest data
 securityadvisoryapplication.sheet.reimport.prevented=This entry cannot be imported again from GitHub, since it prevents its data from being overridden
+
+# CVE record
+securityadvisoryapplication.sheet.cve.title=CVE record
+securityadvisoryapplication.sheet.cve.download=Download CVE record
+securityadvisoryapplication.sheet.cve.download.hint=Download the JSON of the CVE record of this advisory, to submit it to the CVE program
+securityadvisoryapplication.sheet.cve.weaknesses=Weaknesses (CWE)
+securityadvisoryapplication.sheet.cve.weaknesses.hint=Common Weakness Enumeration entries describing the vulnerability, e.g. CWE-79
+securityadvisoryapplication.sheet.cve.credits=Credits
+securityadvisoryapplication.sheet.cve.credits.hint=People and organizations credited in the CVE record, with their contribution
+securityadvisoryapplication.sheet.cve.references=References
+securityadvisoryapplication.sheet.cve.references.hint=Links published in the CVE record: the patches fixing the vulnerability, the issues tracking it, and any other relevant page. The links to the GitHub advisory and to the public page of this advisory are added when exporting.
+securityadvisoryapplication.sheet.cve.references.patches=Patches
+securityadvisoryapplication.sheet.cve.references.issues=Issues
+securityadvisoryapplication.sheet.cve.references.others=Other references
+securityadvisoryapplication.sheet.cve.none=None
+securityadvisoryapplication.sheet.cve.add=Add
+securityadvisoryapplication.sheet.cve.remove=Remove
+securityadvisoryapplication.sheet.cve.notReady=Export forbidden: this advisory is not ready for its CVE record yet.
+securityadvisoryapplication.cve.readiness.title=This advisory is not ready for its CVE record yet:
+securityadvisoryapplication.cve.readiness.notCompleted=the advisory is not completed yet
+securityadvisoryapplication.cve.readiness.missingCveId=the CVE ID is missing
+securityadvisoryapplication.cve.readiness.invalidCveId=the CVE ID {0} is not a valid CVE identifier (e.g. CVE-2026-12345)
+securityadvisoryapplication.cve.readiness.missingCveDescription=the CVE description is missing
+securityadvisoryapplication.cve.readiness.missingPatch=no patch reference is given
+securityadvisoryapplication.cve.readiness.missingIssue=no issue reference is given
+securityadvisoryapplication.cve.readiness.missingSourceRepository=the source repository is missing
+securityadvisoryapplication.cve.readiness.missingCvss=the CVSS vector is missing
+securityadvisoryapplication.cve.readiness.invalidCvss=the CVSS vector {0} is not a valid CVSS 3.0, 3.1 or 4.0 vector
+securityadvisoryapplication.cve.readiness.missingWeakness=no weakness (CWE) is given
+securityadvisoryapplication.cve.readiness.missingImpactedPackage=no impacted package is given
+securityadvisoryapplication.cve.readiness.noVersionRange=the package {0} has no vulnerable version range
+securityadvisoryapplication.cve.readiness.invalidVersionRange=the vulnerable version range {1} of the package {0} cannot be read: use the Maven range syntax, e.g. [1.0,2.3.4)
+securityadvisoryapplication.cve.readiness.exclusiveLowerBound=the vulnerable version range {1} of the package {0} has an exclusive lower bound, which a CVE record cannot express: make it inclusive
+securityadvisoryapplication.cve.readiness.incompleteVersionRange=the vulnerable version range {1} of the package {0} has no upper bound while several versions are patched ({2}): give a bounded range for each patched branch
+securityadvisoryapplication.cve.readiness.unsupportedPackage=the package {0} of the ecosystem {1} is not supported: only Maven packages (groupId:artifactId) can be exported
+securityadvisoryapplication.cve.readiness.missingPackageRepository=none of the configured package repositories serves a patched version of the package {0}
 
 # Deprecated keys
 securityadvisoryapplication.dataSpace.title=Data
