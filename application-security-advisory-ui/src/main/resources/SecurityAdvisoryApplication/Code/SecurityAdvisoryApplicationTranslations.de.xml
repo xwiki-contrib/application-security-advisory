@@ -47,7 +47,9 @@ SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_title_hint=Tit
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_product=Produkt
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_product_hint=Betroffenes Produkt (z. B. xwiki-platform, xwiki-rendering, application-change-request, usw.)
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_advisoryLink=Advisory-Link
-SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_advisoryLink_hint=Link zu dem erstellten Github Advisory
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_advisoryLink_hint=Link zum GitHub-Sicherheitswarnung, z. B. https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-xxxx-xxxx-xxxx. Der Importer verwendet diesen Link, um diesen Eintrag dem entsprechenden Sicherheitshinweis zuzuordnen.
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_cveId=CVE ID
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_cveId_hint=Kennung des CVE-Eintrags zur Sicherheitslücke (z. B. CVE-2025-12345)
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_computeEmbargo=Sperrdatum berechnen
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_computeEmbargo_hint=Festlegen, ob das Sperrdatum automatisch aus den Versionen berechnet werden soll oder nicht.
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_embargoDate=Sperrdatum
@@ -179,6 +181,12 @@ securityadvisoryapplication.admin.publishDisclosed.candidates=Offengelegte Warnu
 securityadvisoryapplication.admin.publishDisclosed.button=Offengelegte Warnungen veröffentlichen
 securityadvisoryapplication.admin.publishDisclosed.finish.success=Die offengelegten Warnungen wurden veröffentlicht.
 securityadvisoryapplication.admin.publishDisclosed.finish.error=Beim Veröffentlichen einiger offengelegter Warnungen ist ein Fehler aufgetreten. Details findest du im folgenden Protokoll.
+securityadvisoryapplication.admin.advisoryLinks.heading=Links zu den Warnungen
+securityadvisoryapplication.admin.advisoryLinks.summary=Überprüfe die Links zu den Warnungen der vorhandenen Einträge
+securityadvisoryapplication.admin.advisoryLinks.description=Der Importer ordnet einen Sicherheits-Eintrag über den Link zur Warnung des Eintrags oder dessen Seitennamen der entsprechenden GitHub-Warnung zu. Wenn keiner der beiden die Warnung identifiziert, kann der Importer den Eintrag nicht finden und erstellt einen zweiten Eintrag für die gleiche Warnung. Eine Warnung, die von mehreren Einträgen abgedeckt wird, wird nur einmal pro Eintrag offengelegt und kann erst veröffentlicht werden, wenn die Einträge zu einem einzigen zusammengefasst wurden. Die neuen Einträge werden bei ihrer Erstellung überprüft: Diese Überprüfung durchläuft einmal die vorhandenen Einträge und listet im Protokoll die Einträge auf, deren Warnung-Link nicht auf eine GitHub-Warnung verweist, die Warnungen, die von mehreren Einträgen abgedeckt werden, sowie die Einträge, die denselben Titel haben, wenn die Warnung nicht identifiziert werden kann. Der Vorgang läuft als Hintergrundauftrag.
+securityadvisoryapplication.admin.advisoryLinks.button=Schau dir die Links zu den Warnungen an
+securityadvisoryapplication.admin.advisoryLinks.finish.success=Die Links zu den Warnungen wurden überprüft. Im folgenden Protokoll findest du die Einträge, die behoben werden müssen.
+securityadvisoryapplication.admin.advisoryLinks.finish.error=Bei der Überprüfung der Links zu den Warnungen ist ein Fehler aufgetreten. Details findest du im folgenden Protokoll.
 job.log.label.securityadvisory.datamigration=Migrationsprotokoll
 
 # Sheet Explanations
@@ -194,6 +202,11 @@ securityadvisoryapplication.sheet.unmappedUsers.link=Diesen Benutzer verknüpfen
 securityadvisoryapplication.sheet.unmappedUsers.ignore=Ignorieren
 securityadvisoryapplication.sheet.unmappedUsers.ignore.hint=Ignoriere diesen GitHub-Nutzer: Er wird dann bei keiner Warnung mehr zur Zuordnung vorgeschlagen, z. B. weil es sich um einen externen Melder ohne XWiki-Konto handelt. Dies kannst du in der Verwaltung der Warnungen rückgängig machen.
 securityadvisoryapplication.sheet.unmappedUsers.askAdmin=Bitte einen Administrator, einen dieser GitHub-Benutzer mit einem XWiki-Benutzer zu verknüpfen, oder lege den Beauftragten manuell fest.
+securityadvisoryapplication.sheet.advisoryLink.invalid=Der Link dieses Eintrags verweist nicht auf eine GitHub-Warnung: Sofern die Seite nicht nach der GHSA-Kennung der entsprechenden Warnung benannt ist, kann der Importeur diesen Eintrag nicht mit der entsprechenden Warnung abgleichen und erstellt dafür einen neuen Eintrag. Setze den Link auf die URL der GitHub-Warnung.
+securityadvisoryapplication.sheet.disclose.duplicates=Diese Warnung kann nicht offengelegt werden: Sie liegt auch bei {0} vor. Füge diese Einträge in diesen hier ein oder lösche sie, bevor du sie offenlegst.
+securityadvisoryapplication.sheet.disclose.hiddenDuplicates=Diese Warnung kann nicht offengelegt werden: sie ist auch in anderen Einträgen enthalten, die Du nicht einsehen darfst. Bitte einen Administrator, diese Einträge mit diesem hier zusammenzuführen oder zu löschen, bevor Du sie offenlegst.
+securityadvisoryapplication.sheet.reimport=Importiere die Warnung noch einmal von GitHub, um diesen Eintrag mit den neuesten Daten zu aktualisieren
+securityadvisoryapplication.sheet.reimport.prevented=Dieser Eintrag kann nicht erneut aus GitHub importiert werden, da er verhindert, dass seine Daten überschrieben werden
 
 # Deprecated keys
 securityadvisoryapplication.dataSpace.title=Daten
