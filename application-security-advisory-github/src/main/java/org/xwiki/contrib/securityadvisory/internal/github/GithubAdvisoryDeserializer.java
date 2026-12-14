@@ -42,7 +42,7 @@ import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
-import org.xwiki.contrib.securityadvisory.Weakness;
+import org.xwiki.contrib.securityadvisory.CWE;
 import org.xwiki.contrib.securityadvisory.github.Advisory;
 import org.xwiki.contrib.securityadvisory.github.CVSSSeverity;
 import org.xwiki.contrib.securityadvisory.github.GithubCredit;
@@ -201,7 +201,7 @@ public class GithubAdvisoryDeserializer
             .setComputeEmbargoDate(!isPublished)
             .setExternalUsers(getExternalUsers(githubAdvisory))
             .setSourceRepository(StringUtils.substringBefore(githubAdvisory.htmlUrl(), ADVISORIES_PATH))
-            .setWeaknesses(getWeaknesses(githubAdvisory))
+            .setCwes(getCwes(githubAdvisory))
             .setCredits(getCredits(githubAdvisory));
 
         if (githubAdvisory.cvssSeverities() != null) {
@@ -384,14 +384,14 @@ public class GithubAdvisoryDeserializer
         return left + lowerVersion + LIST_SEPARATOR + upperVersion + right;
     }
 
-    private List<Weakness> getWeaknesses(Advisory githubAdvisory)
+    private List<CWE> getCwes(Advisory githubAdvisory)
     {
         if (githubAdvisory.cwes() == null) {
             return List.of();
         }
         return githubAdvisory.cwes().stream()
             .filter(cwe -> cwe != null && StringUtils.isNotBlank(cwe.cweId()))
-            .map(cwe -> new Weakness(cwe.cweId(), cwe.name()))
+            .map(cwe -> new CWE(cwe.cweId(), cwe.name()))
             .toList();
     }
 

@@ -27,7 +27,7 @@ package org.xwiki.contrib.securityadvisory.internal.cve;
  * @param lessThanOrEqual the last version of the range, or {@code null}
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 public record CveVersionRange(String version, String lessThan, String lessThanOrEqual)
 {

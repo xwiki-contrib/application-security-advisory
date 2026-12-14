@@ -112,7 +112,7 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
 
     private static final String CLASS_PREFIX = "SecurityAdvisoryApplication.Code.SecurityAdvisory";
 
-    private static final String WEAKNESS_CLASS = CLASS_PREFIX + "WeaknessClass";
+    private static final String CWE_CLASS = CLASS_PREFIX + "CWEClass";
 
     private static final String CREDIT_CLASS = CLASS_PREFIX + "CreditClass";
 
@@ -374,8 +374,8 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
             object.setStringValue("sourceRepository", "https://github.com/xwiki/xwiki-platform");
             object.setLargeStringValue("workaround", "javascript:alert(1)");
         }, advisory -> {
-            addListItem(advisory, WEAKNESS_CLASS, Map.of("cweId", "CWE-94", NAME, "Code Injection"));
-            addListItem(advisory, WEAKNESS_CLASS, Map.of("cweId", "Other"));
+            addListItem(advisory, CWE_CLASS, Map.of("cweId", "CWE-94", NAME, "Code Injection"));
+            addListItem(advisory, CWE_CLASS, Map.of("cweId", "Other"));
             addListItem(advisory, CREDIT_CLASS, Map.of(NAME, "Alice", "type", "finder"));
             addListItem(advisory, REFERENCE_CLASS, Map.of(KIND, "patch", URL, "https://github.com/commit/1"));
             addListItem(advisory, REFERENCE_CLASS,
@@ -388,7 +388,7 @@ class SecurityAdvisoryApplicationSheetPageTest extends PageTest
             "https://github.com/commit/1", "https://jira.xwiki.org/browse/XWIKI-1"),
             html.select(".securityadvisory-cve dl a").eachAttr("href"));
         assertEquals(List.of("CWE-94: Code Injection", "Other"),
-            html.select(".securityadvisory-cve-weaknesses li").eachText());
+            html.select(".securityadvisory-cve-cwes li").eachText());
         assertEquals(List.of("Alice (" + CREDIT_CLASS + "_type_finder)"),
             html.select(".securityadvisory-cve-credits li").eachText());
         assertEquals(List.of("XWIKI-1"), html.select(".securityadvisory-cve-references-issues li").eachText());

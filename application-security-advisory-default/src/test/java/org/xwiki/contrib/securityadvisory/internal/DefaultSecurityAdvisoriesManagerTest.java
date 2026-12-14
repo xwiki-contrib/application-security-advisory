@@ -33,7 +33,7 @@ import org.xwiki.contrib.securityadvisory.Credit;
 import org.xwiki.contrib.securityadvisory.ExternalUser;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
-import org.xwiki.contrib.securityadvisory.Weakness;
+import org.xwiki.contrib.securityadvisory.CWE;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportedEvent;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportingEvent;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryStateChangedEvent;
@@ -291,7 +291,7 @@ class DefaultSecurityAdvisoriesManagerTest
     {
         this.manager.writeAdvisory(importedAdvisory()
             .setSourceRepository("https://github.com/xwiki/xwiki-platform")
-            .setWeaknesses(List.of(new Weakness("CWE-94", "Improper Control of Generation of Code")))
+            .setCwes(List.of(new CWE("CWE-94", "Improper Control of Generation of Code")))
             .setCredits(List.of(new Credit("Clément Christiaens", "finder"))));
 
         // The CVE data that isn't imported is entered by hand.
@@ -316,13 +316,13 @@ class DefaultSecurityAdvisoriesManagerTest
 
         this.manager.writeAdvisory(importedAdvisory()
             .setSourceRepository("https://github.com/xwiki/xwiki-commons")
-            .setWeaknesses(List.of(new Weakness("CWE-79", "Cross-site Scripting")))
+            .setCwes(List.of(new CWE("CWE-79", "Cross-site Scripting")))
             .setCredits(List.of(new Credit("@reporter", "reporter"))));
 
         SecurityAdvisory advisory = this.manager.loadAdvisory(ADVISORY_REFERENCE).orElseThrow();
         assertEquals("Title", advisory.getTitle());
         assertEquals("https://github.com/xwiki/xwiki-commons", advisory.getSourceRepository());
-        assertEquals(List.of(new Weakness("CWE-79", "Cross-site Scripting")), advisory.getWeaknesses());
+        assertEquals(List.of(new CWE("CWE-79", "Cross-site Scripting")), advisory.getCwes());
         assertEquals(List.of(new Credit("@reporter", "reporter")), advisory.getCredits());
         assertEquals("CVE description", advisory.getCveDescription());
         assertEquals("Workaround", advisory.getWorkaround());

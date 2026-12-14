@@ -32,7 +32,7 @@ import org.xwiki.contrib.securityadvisory.ImpactedPackage;
  * with an inclusive version and ends either before or at a given version.
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 public final class CveVersionRangeConverter
 {

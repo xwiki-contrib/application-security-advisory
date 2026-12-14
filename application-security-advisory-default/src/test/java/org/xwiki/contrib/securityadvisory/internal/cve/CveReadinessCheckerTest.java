@@ -77,7 +77,7 @@ class CveReadinessCheckerTest
             new SecurityAdvisory(CveTestAdvisories.REFERENCE).setState(SecurityAdvisory.State.DRAFT);
 
         assertEquals(List.of("notCompleted", "missingCveId", "missingCveDescription", "missingPatch", "missingIssue",
-            "missingSourceRepository", "missingCvss", "missingWeakness", "missingImpactedPackage"),
+            "missingSourceRepository", "missingCvss", "missingCwe", "missingImpactedPackage"),
             keys(this.checker.check(advisory)));
     }
 

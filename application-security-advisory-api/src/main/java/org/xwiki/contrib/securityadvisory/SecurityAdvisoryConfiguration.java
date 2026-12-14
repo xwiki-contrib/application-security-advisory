@@ -106,7 +106,7 @@ public interface SecurityAdvisoryConfiguration
      * The vendor of the products, as written in the affected products of the CVE records.
      *
      * @return the vendor name, e.g. {@code xwiki}
-     * @since 2.3.4
+     * @since 2.4.0
      */
     default String getCveVendor()
     {
@@ -120,7 +120,7 @@ public interface SecurityAdvisoryConfiguration
      *
      * @param ecosystem the ecosystem of the packages, e.g. {@code maven}
      * @return the URLs of the repositories, by order of preference
-     * @since 2.3.4
+     * @since 2.4.0
      */
     default List<String> getPackageRepositories(String ecosystem)
     {

@@ -34,7 +34,7 @@ import jakarta.inject.Singleton;
  * Check whether a resource exists at a given URL, e.g. a package file in a package repository.
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 @Component(roles = HttpResourceChecker.class)
 @Singleton

@@ -20,14 +20,14 @@
 package org.xwiki.contrib.securityadvisory;
 
 /**
- * A weakness (CWE) the vulnerability described by a security advisory belongs to.
+ * A CWE (Common Weakness Enumeration entry) the vulnerability described by a security advisory belongs to.
  *
  * @param id the CWE identifier, e.g. {@code CWE-94}
  * @param name the name of the CWE, e.g. {@code Improper Control of Generation of Code}
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
-public record Weakness(String id, String name)
+public record CWE(String id, String name)
 {
 }

@@ -38,7 +38,7 @@ import jakarta.inject.Singleton;
  * in the CVE record.
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 @Component
 @Singleton

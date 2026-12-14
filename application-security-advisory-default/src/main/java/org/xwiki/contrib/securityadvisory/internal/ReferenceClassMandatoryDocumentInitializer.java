@@ -41,7 +41,7 @@ import jakarta.inject.Singleton;
  * the CVE record: a patch, an issue or a custom link.
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 @Component
 @Singleton

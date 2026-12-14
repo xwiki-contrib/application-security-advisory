@@ -27,7 +27,7 @@ import org.xwiki.contrib.securityadvisory.AdvisoryReference;
 import org.xwiki.contrib.securityadvisory.Credit;
 import org.xwiki.contrib.securityadvisory.ImpactedPackage;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
-import org.xwiki.contrib.securityadvisory.Weakness;
+import org.xwiki.contrib.securityadvisory.CWE;
 import org.xwiki.model.reference.DocumentReference;
 
 /**
@@ -65,7 +65,7 @@ final class CveTestAdvisories
             .setCveDescription("XWiki Platform is a generic wiki platform. A user with edit right can execute "
                 + "arbitrary code.")
             .setSourceRepository("https://github.com/xwiki/xwiki-platform")
-            .setWeaknesses(new ArrayList<>(List.of(new Weakness("CWE-94", "Improper Control of Generation of Code"))))
+            .setCwes(new ArrayList<>(List.of(new CWE("CWE-94", "Improper Control of Generation of Code"))))
             .setCredits(new ArrayList<>(List.of(new Credit("Clément Christiaens", "finder"))))
             .setReferences(new ArrayList<>(List.of(
                 new AdvisoryReference(AdvisoryReference.Kind.PATCH,

@@ -329,23 +329,23 @@
       $services.localization.render('securityadvisoryapplication.sheet.cve.add'))&lt;/button&gt;
   &lt;/div&gt;
 #end
-#macro (_displayCveWeaknesses)
-  #set ($className = "${cveClassPrefix}WeaknessClass")
-  #_displayCveLabel('securityadvisoryapplication.sheet.cve.weaknesses'
-    'securityadvisoryapplication.sheet.cve.weaknesses.hint' false)
+#macro (_displayCves)
+  #set ($className = "${cveClassPrefix}CWEClass")
+  #_displayCveLabel('securityadvisoryapplication.sheet.cve.cwes'
+    'securityadvisoryapplication.sheet.cve.cwes.hint' false)
   &lt;dd&gt;
-  #set ($weaknesses = $doc.getObjects($className))
+  #set ($cwes = $doc.getObjects($className))
   #if ($editing)
     #_editCveList($className ['cweId', 'name'])
-  #elseif ($weaknesses.isEmpty())
+  #elseif ($cwes.isEmpty())
     #_displayCveNone()
   #else
-    &lt;ul class="securityadvisory-cve-weaknesses"&gt;
-    #foreach ($weakness in $weaknesses)
-      #set ($cweId = "$!weakness.getValue('cweId').trim()")
+    &lt;ul class="securityadvisory-cve-cwes"&gt;
+    #foreach ($cwe in $cwes)
+      #set ($cweId = "$!cwe.getValue('cweId').trim()")
       #set ($cweLabel = $cweId)
-      #if ("$!weakness.getValue('name').trim()" != '')
-        #set ($cweLabel = "$cweId: $weakness.getValue('name').trim()")
+      #if ("$!cwe.getValue('name').trim()" != '')
+        #set ($cweLabel = "$cweId: $cwe.getValue('name').trim()")
       #end
       #if ($cweId.matches('CWE-\d+'))
         &lt;li&gt;#_displayCveLink("https://cwe.mitre.org/data/definitions/${cweId.substring(4)}.html" $cweLabel)&lt;/li&gt;
@@ -429,7 +429,7 @@
     &lt;dl&gt;
       #_displayCveText('cveDescription' true)
       #_displayCveText('sourceRepository' false)
-      #_displayCveWeaknesses()
+      #_displayCves()
       #_displayCveCredits()
       #_displayCveReferences()
       #_displayCveText('workaround' true)

@@ -109,35 +109,35 @@ public class SecurityAdvisoryApplicationClassMandatoryDocumentInitializer extend
     /**
      * Field containing the short plain-text summary of the vulnerability written for the CVE record.
      *
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public static final String FIELD_CVE_DESCRIPTION = "cveDescription";
 
     /**
      * Field containing the URL of the source code repository of the product.
      *
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public static final String FIELD_SOURCE_REPOSITORY = "sourceRepository";
 
     /**
      * Field containing the workaround of the vulnerability, as plain text.
      *
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public static final String FIELD_WORKAROUND = "workaround";
 
     /**
      * Field containing the solution of the vulnerability, as plain text.
      *
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public static final String FIELD_SOLUTION = "solution";
 
     /**
      * Field containing the setup the vulnerability needs to be exploitable, as plain text.
      *
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public static final String FIELD_CONFIGURATION = "configuration";
 

@@ -89,14 +89,14 @@ public class SecurityAdvisoryConfigurationClassMandatoryDocumentInitializer exte
     /**
      * Field holding the vendor of the products, as written in the CVE records.
      *
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public static final String CVE_VENDOR = "cveVendor";
 
     /**
      * Field holding the package repositories, as {@code <ecosystem>=<repository URL>} entries ordered by preference.
      *
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public static final String PACKAGE_REPOSITORIES = "packageRepositories";
 

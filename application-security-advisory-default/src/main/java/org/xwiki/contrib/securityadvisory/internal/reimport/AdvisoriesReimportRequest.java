@@ -29,7 +29,7 @@ import org.xwiki.job.AbstractRequest;
  * The request used to configure the {@link AdvisoriesReimportJob}.
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 public class AdvisoriesReimportRequest extends AbstractRequest
 {

@@ -20,15 +20,18 @@
 package org.xwiki.contrib.securityadvisory.internal.cve;
 
 import java.net.URI;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.commons.lang3.StringUtils;
+import org.xwiki.cache.Cache;
+import org.xwiki.cache.CacheException;
+import org.xwiki.cache.CacheManager;
+import org.xwiki.cache.config.LRUCacheConfiguration;
 import org.xwiki.component.annotation.Component;
+import org.xwiki.component.phase.Disposable;
+import org.xwiki.component.phase.Initializable;
+import org.xwiki.component.phase.InitializationException;
 import org.xwiki.contrib.securityadvisory.ImpactedPackage;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
 
@@ -40,11 +43,11 @@ import jakarta.inject.Singleton;
  * packages of a same ecosystem aren't all published to the same repository.
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 @Component(roles = PackageRepositoryFinder.class)
 @Singleton
-public class PackageRepositoryFinder
+public class PackageRepositoryFinder implements Initializable, Disposable
 {
     /**
      * The only ecosystem whose repositories can be checked.
@@ -52,10 +55,19 @@ public class PackageRepositoryFinder
     public static final String MAVEN = "maven";
 
     /**
-     * How long a package not found stays not found without checking again: the readiness of an advisory is computed
-     * each time it's displayed, and a patched version is usually released some time after the advisory is completed.
+     * How long, in seconds, a package not found stays not found without checking again: the readiness of an advisory
+     * is computed each time it's displayed, and a patched version is usually released some time after the advisory is
+     * completed.
      */
-    private static final Duration NOT_FOUND_EXPIRATION = Duration.ofMinutes(10);
+    private static final int NOT_FOUND_LIFESPAN = 600;
+
+    /**
+     * The number of packages whose repository, or absence of repository, is kept: the packages of the advisories that
+     * are checked.
+     */
+    private static final int CACHE_SIZE = 1000;
+
+    private static final String CACHE_ID_PREFIX = "securityadvisory.cve.packagerepository.";
 
     private static final String SLASH = "/";
 
@@ -69,10 +81,44 @@ public class PackageRepositoryFinder
     @Inject
     private HttpResourceChecker resourceChecker;
 
+    @Inject
+    private CacheManager cacheManager;
+
     /**
-     * The repository found for each package and repository list, and the expiration of the packages not found.
+     * The repository found for each package and list of repositories: it doesn't change once found.
      */
-    private final Map<String, Object> cache = new ConcurrentHashMap<>();
+    private Cache<String> foundCache;
+
+    /**
+     * The packages and lists of repositories for which no repository was found, until a patched version is released.
+     */
+    private Cache<Boolean> notFoundCache;
+
+    @Override
+    public void initialize() throws InitializationException
+    {
+        try {
+            this.foundCache = this.cacheManager.createNewCache(new LRUCacheConfiguration(CACHE_ID_PREFIX + "found",
+                CACHE_SIZE));
+            LRUCacheConfiguration notFoundConfiguration =
+                new LRUCacheConfiguration(CACHE_ID_PREFIX + "notfound", CACHE_SIZE);
+            notFoundConfiguration.getLRUEvictionConfiguration().setLifespan(NOT_FOUND_LIFESPAN);
+            this.notFoundCache = this.cacheManager.createNewCache(notFoundConfiguration);
+        } catch (CacheException e) {
+            throw new InitializationException("Failed to create the caches of the package repositories", e);
+        }
+    }
+
+    @Override
+    public void dispose()
+    {
+        if (this.foundCache != null) {
+            this.foundCache.dispose();
+        }
+        if (this.notFoundCache != null) {
+            this.notFoundCache.dispose();
+        }
+    }
 
     /**
      * @param impactedPackage the package to find the repository of
@@ -98,15 +144,15 @@ public class PackageRepositoryFinder
         String key = String.join("|", impactedPackage.packageName(),
             String.join(VERSIONS_SEPARATOR, impactedPackage.patchedVersions()),
             String.join(VERSIONS_SEPARATOR, repositories));
-        Object cached = this.cache.get(key);
-        if (cached instanceof String repository) {
-            return Optional.of(repository);
-        } else if (cached instanceof Instant expiration && Instant.now().isBefore(expiration)) {
-            return Optional.empty();
+        Optional<String> repository = Optional.ofNullable(this.foundCache.get(key));
+        if (repository.isEmpty() && this.notFoundCache.get(key) == null) {
+            repository = lookUp(impactedPackage, repositories);
+            if (repository.isPresent()) {
+                this.foundCache.set(key, repository.get());
+            } else {
+                this.notFoundCache.set(key, Boolean.TRUE);
+            }
         }
-
-        Optional<String> repository = lookUp(impactedPackage, repositories);
-        this.cache.put(key, repository.isPresent() ? repository.get() : Instant.now().plus(NOT_FOUND_EXPIRATION));
         return repository;
     }
 

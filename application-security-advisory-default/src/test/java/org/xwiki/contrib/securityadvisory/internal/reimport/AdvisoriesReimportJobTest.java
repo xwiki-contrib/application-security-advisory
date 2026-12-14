@@ -23,9 +23,11 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.xwiki.contrib.securityadvisory.AdvisoryImporter;
+import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
+import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
-import org.xwiki.contrib.securityadvisory.internal.AdvisoryImportSaver;
-import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinkChecker;
+import org.xwiki.contrib.securityadvisory.VersionReleasedManager;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.test.LogLevel;
 import org.xwiki.test.junit5.LogCaptureExtension;
@@ -34,6 +36,8 @@ import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -45,7 +49,7 @@ import static org.mockito.Mockito.when;
 @ComponentTest
 class AdvisoriesReimportJobTest
 {
-    private static final String ADVISORIES_URL = "https://github.com/xwiki/xwiki-platform/security/advisories/";
+    private static final List<String> SECURITY_SPACE = List.of("SecurityAdvisoryApplication", "SecurityEntries");
 
     @RegisterExtension
     private final LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.INFO);
@@ -54,27 +58,38 @@ class AdvisoriesReimportJobTest
     private AdvisoriesReimportJob job;
 
     @MockComponent
-    private AdvisoryLinkChecker advisoryLinkChecker;
+    private AdvisoryImporter advisoryImporter;
 
     @MockComponent
-    private AdvisoryImportSaver advisoryImportSaver;
+    private SecurityAdvisoriesManager securityAdvisoriesManager;
+
+    @MockComponent
+    private VersionReleasedManager versionReleasedManager;
 
     @Test
     void importAllAdvisoriesAgainDespiteFailures() throws Exception
     {
-        String failing = ADVISORIES_URL + "GHSA-aaaa-bbbb-cccc";
-        String imported = ADVISORIES_URL + "GHSA-dddd-eeee-ffff";
-        when(this.advisoryLinkChecker.getImportedAdvisoryLinks()).thenReturn(List.of(failing, imported));
-        when(this.advisoryImportSaver.importAndSave(failing)).thenThrow(new SecurityAdvisoryException("Not found"));
-        when(this.advisoryImportSaver.importAndSave(imported)).thenReturn(new DocumentReference("xwiki",
-            List.of("SecurityAdvisoryApplication", "SecurityEntries"), "GHSA-dddd-eeee-ffff"));
+        SecurityAdvisory failing = advisory("GHSA-aaaa-bbbb-cccc");
+        SecurityAdvisory released = advisory("GHSA-dddd-eeee-ffff");
+        SecurityAdvisory unchanged = advisory("GHSA-gggg-hhhh-iiii");
+        // All the advisories are imported, whatever their last update.
+        when(this.advisoryImporter.importAdvisories(null)).thenReturn(List.of(failing, released, unchanged));
+        doThrow(new SecurityAdvisoryException("Failed")).when(this.securityAdvisoriesManager).writeAdvisory(failing);
+        when(this.versionReleasedManager.updateReleasedVersions(released)).thenReturn(true);
 
         this.job.runInternal();
 
-        verify(this.advisoryImportSaver).importAndSave(imported);
-        assertEquals("Failed to import the advisory [" + failing + "] again.", this.logCapture.getMessage(0));
-        assertEquals("Imported the advisory [" + imported + "] again in "
-            + "[xwiki:SecurityAdvisoryApplication.SecurityEntries.GHSA-dddd-eeee-ffff].", this.logCapture.getMessage(1));
-        assertEquals("Imported again [1] advisories out of [2].", this.logCapture.getMessage(2));
+        verify(this.securityAdvisoriesManager).writeAdvisoryImpactedPackagesReleaseInformation(released);
+        verify(this.securityAdvisoriesManager).writeAdvisory(unchanged);
+        verify(this.securityAdvisoriesManager, never()).writeAdvisoryImpactedPackagesReleaseInformation(unchanged);
+        assertEquals("Failed to save the advisory [https://github.com/xwiki/xwiki-platform/security/advisories/"
+            + "GHSA-aaaa-bbbb-cccc] imported again.", this.logCapture.getMessage(0));
+        assertEquals("Imported again [2] advisories out of [3].", this.logCapture.getMessage(1));
+    }
+
+    private static SecurityAdvisory advisory(String ghsaId)
+    {
+        return new SecurityAdvisory(new DocumentReference("xwiki", SECURITY_SPACE, ghsaId))
+            .setAdvisoryLink("https://github.com/xwiki/xwiki-platform/security/advisories/" + ghsaId);
     }
 }

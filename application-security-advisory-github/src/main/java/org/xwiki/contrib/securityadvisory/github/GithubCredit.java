@@ -29,7 +29,7 @@ package org.xwiki.contrib.securityadvisory.github;
  * @param state see linked doc: only an {@code accepted} credit is shown in the advisory.
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 public record GithubCredit(GithubUser user, String type, String state)
 {

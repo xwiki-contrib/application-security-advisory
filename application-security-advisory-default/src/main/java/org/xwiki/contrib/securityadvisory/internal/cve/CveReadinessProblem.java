@@ -29,7 +29,7 @@ import java.util.List;
  * @param parameters the parameters of the translation, e.g. the name of the package concerned
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 public record CveReadinessProblem(String key, List<String> parameters)
 {

@@ -40,7 +40,7 @@ import jakarta.inject.Singleton;
  * Starts the {@link AdvisoriesReimportJob} and gives access to its status.
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 @Component(roles = AdvisoriesReimportJobManager.class)
 @Singleton
@@ -66,8 +66,8 @@ public class AdvisoriesReimportJobManager
     private Provider<XWikiContext> contextProvider;
 
     /**
-     * Start a job importing again all the advisories of the current wiki that the importer still updates. If such a
-     * job is already running for this wiki, its status is returned instead.
+     * Start a job importing again in the current wiki all the advisories of the configured repositories. If such a job
+     * is already running for this wiki, its status is returned instead.
      *
      * @return the status of the started job, or of the running one
      * @throws JobException in case of problem to start the job

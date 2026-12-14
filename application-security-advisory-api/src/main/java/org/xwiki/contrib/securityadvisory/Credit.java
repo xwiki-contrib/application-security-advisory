@@ -28,7 +28,7 @@ package org.xwiki.contrib.securityadvisory;
  *     {@code remediation developer}
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 public record Credit(String name, String type)
 {

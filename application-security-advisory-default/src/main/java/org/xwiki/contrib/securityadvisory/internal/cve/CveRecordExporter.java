@@ -36,7 +36,7 @@ import org.xwiki.contrib.securityadvisory.ImpactedPackage;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
-import org.xwiki.contrib.securityadvisory.Weakness;
+import org.xwiki.contrib.securityadvisory.CWE;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.security.authorization.AuthorizationManager;
@@ -59,7 +59,7 @@ import jakarta.inject.Singleton;
  * submits to CVE Services. The container doesn't hold the provider metadata, which CVE Services fills.
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 @Component(roles = CveRecordExporter.class)
 @Singleton
@@ -131,7 +131,7 @@ public class CveRecordExporter
         }
         addTexts(container.putArray(DESCRIPTIONS), advisory.getCveDescription());
         addAffected(container.putArray(AFFECTED), advisory);
-        addProblemTypes(container.putArray("problemTypes"), advisory.getWeaknesses());
+        addProblemTypes(container.putArray("problemTypes"), advisory.getCwes());
         addReferences(container.putArray("references"), advisory);
         addMetrics(container.putArray("metrics"), advisory);
         addCredits(container, advisory.getCredits());
@@ -175,17 +175,17 @@ public class CveRecordExporter
         }
     }
 
-    private void addProblemTypes(ArrayNode problemTypes, List<Weakness> weaknesses)
+    private void addProblemTypes(ArrayNode problemTypes, List<CWE> cwes)
     {
-        for (Weakness weakness : weaknesses) {
-            if (StringUtils.isNotBlank(weakness.id())) {
-                String cweId = weakness.id().trim();
+        for (CWE cwe : cwes) {
+            if (StringUtils.isNotBlank(cwe.id())) {
+                String cweId = cwe.id().trim();
                 ObjectNode description = problemTypes.addObject().putArray(DESCRIPTIONS).addObject();
                 description.put(LANG, ENGLISH);
                 description.put(TYPE, "CWE");
                 description.put("cweId", cweId);
-                description.put("description", StringUtils.isBlank(weakness.name()) ? cweId
-                    : String.format("%s: %s", cweId, text(weakness.name())));
+                description.put("description", StringUtils.isBlank(cwe.name()) ? cweId
+                    : String.format("%s: %s", cweId, text(cwe.name())));
             }
         }
     }

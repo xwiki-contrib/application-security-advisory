@@ -47,7 +47,7 @@ import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.VersionReleasedManager;
-import org.xwiki.contrib.securityadvisory.Weakness;
+import org.xwiki.contrib.securityadvisory.CWE;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportedEvent;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryImportingEvent;
 import org.xwiki.contrib.securityadvisory.event.AdvisoryStateChangedEvent;
@@ -191,7 +191,7 @@ public class DefaultSecurityAdvisoriesManager implements SecurityAdvisoriesManag
                         SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_SOLUTION))
                     .setConfiguration(xObject.getLargeStringValue(
                         SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_CONFIGURATION))
-                    .setWeaknesses(readWeaknesses(document))
+                    .setCwes(readCwes(document))
                     .setCredits(readCredits(document))
                     .setReferences(readReferences(document))
                     .setAuthor(document.getAuthors().getEffectiveMetadataAuthor())
@@ -461,7 +461,7 @@ public class DefaultSecurityAdvisoriesManager implements SecurityAdvisoriesManag
             setObjectValues(securityAdvisory, object, newObject);
 
             writeVulnerablePackages(document, securityAdvisory.getVulnerablePackages());
-            writeWeaknesses(document, securityAdvisory.getWeaknesses());
+            writeCwes(document, securityAdvisory.getCwes());
             writeCredits(document, securityAdvisory.getCredits());
             writeExternalUsersAndAssignee(document, object, securityAdvisory);
             // The advisory is imported again each time it's updated in the external system, even when the update
@@ -824,12 +824,12 @@ public class DefaultSecurityAdvisoriesManager implements SecurityAdvisoriesManag
             optionalDate);
     }
 
-    private List<Weakness> readWeaknesses(XWikiDocument document)
+    private List<CWE> readCwes(XWikiDocument document)
     {
-        return document.getXObjects(WeaknessClassMandatoryDocumentInitializer.CLASS_REFERENCE).stream()
+        return document.getXObjects(CWEClassMandatoryDocumentInitializer.CLASS_REFERENCE).stream()
             .filter(Objects::nonNull)
-            .map(object -> new Weakness(object.getStringValue(WeaknessClassMandatoryDocumentInitializer.CWE_ID),
-                object.getStringValue(WeaknessClassMandatoryDocumentInitializer.NAME)))
+            .map(object -> new CWE(object.getStringValue(CWEClassMandatoryDocumentInitializer.CWE_ID),
+                object.getStringValue(CWEClassMandatoryDocumentInitializer.NAME)))
             .toList();
     }
 
@@ -859,20 +859,20 @@ public class DefaultSecurityAdvisoriesManager implements SecurityAdvisoriesManag
     }
 
     /**
-     * Replace the weaknesses of the document by the imported ones, unless they're the same.
+     * Replace the CWE of the document by the imported ones, unless they're the same.
      */
-    private void writeWeaknesses(XWikiDocument document, List<Weakness> weaknesses) throws XWikiException
+    private void writeCwes(XWikiDocument document, List<CWE> cwes) throws XWikiException
     {
-        if (weaknesses.equals(readWeaknesses(document))) {
+        if (cwes.equals(readCwes(document))) {
             return;
         }
-        document.removeXObjects(WeaknessClassMandatoryDocumentInitializer.CLASS_REFERENCE);
+        document.removeXObjects(CWEClassMandatoryDocumentInitializer.CLASS_REFERENCE);
         XWikiContext context = this.contextProvider.get();
-        for (Weakness weakness : weaknesses) {
+        for (CWE cwe : cwes) {
             BaseObject object =
-                document.newXObject(WeaknessClassMandatoryDocumentInitializer.CLASS_REFERENCE, context);
-            object.setStringValue(WeaknessClassMandatoryDocumentInitializer.CWE_ID, weakness.id());
-            object.setStringValue(WeaknessClassMandatoryDocumentInitializer.NAME, weakness.name());
+                document.newXObject(CWEClassMandatoryDocumentInitializer.CLASS_REFERENCE, context);
+            object.setStringValue(CWEClassMandatoryDocumentInitializer.CWE_ID, cwe.id());
+            object.setStringValue(CWEClassMandatoryDocumentInitializer.NAME, cwe.name());
         }
     }
 

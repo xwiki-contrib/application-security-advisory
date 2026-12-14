@@ -27,7 +27,7 @@ package org.xwiki.contrib.securityadvisory;
  * @param name an optional name for the link, used only by custom links
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 public record AdvisoryReference(Kind kind, String url, String name)
 {

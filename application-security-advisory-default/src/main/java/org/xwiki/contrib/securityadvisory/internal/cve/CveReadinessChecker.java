@@ -38,7 +38,7 @@ import jakarta.inject.Singleton;
  * Tell whether a security advisory holds everything its CVE record needs, as the list of the checks it fails.
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 @Component(roles = CveReadinessChecker.class)
 @Singleton
@@ -113,8 +113,8 @@ public class CveReadinessChecker
         } else if (CvssMetric.of(advisory.getSeverity()).isEmpty()) {
             problems.add(new CveReadinessProblem("invalidCvss", List.of(advisory.getSeverity())));
         }
-        if (advisory.getWeaknesses().stream().noneMatch(weakness -> StringUtils.isNotBlank(weakness.id()))) {
-            problems.add(problem("missingWeakness"));
+        if (advisory.getCwes().stream().noneMatch(cwe -> StringUtils.isNotBlank(cwe.id()))) {
+            problems.add(problem("missingCwe"));
         }
     }
 

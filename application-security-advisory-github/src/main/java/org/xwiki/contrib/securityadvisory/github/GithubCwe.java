@@ -28,7 +28,7 @@ package org.xwiki.contrib.securityadvisory.github;
  * @param name see linked doc.
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 public record GithubCwe(String cweId, String name)
 {

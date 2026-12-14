@@ -31,6 +31,7 @@ import javax.inject.Provider;
 import javax.inject.Singleton;
 
 import org.xwiki.component.annotation.Component;
+import org.xwiki.contrib.securityadvisory.AdvisoryImporter;
 import org.xwiki.contrib.securityadvisory.ExternalUser;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
@@ -39,7 +40,6 @@ import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.VersionReleasedManager;
 import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinkChecker;
 import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinksCheckJobManager;
-import org.xwiki.contrib.securityadvisory.internal.AdvisoryImportSaver;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoriesPublicationJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.contrib.securityadvisory.internal.SecurityAdvisoryDataMigrator;
@@ -95,6 +95,8 @@ public class SecurityAdvisoryScriptService implements ScriptService
     @Inject
     private VersionReleasedManager versionReleasedManager;
 
+    @Inject
+    private AdvisoryImporter advisoryImporter;
 
     @Inject
     private SecurityAdvisoryDataMigrator dataMigrator;
@@ -129,9 +131,6 @@ public class SecurityAdvisoryScriptService implements ScriptService
 
     @Inject
     private AdvisoriesReimportJobManager advisoriesReimportJobManager;
-
-    @Inject
-    private AdvisoryImportSaver advisoryImportSaver;
 
     @Inject
     private AdvisoryLinkChecker advisoryLinkChecker;
@@ -178,7 +177,12 @@ public class SecurityAdvisoryScriptService implements ScriptService
     public DocumentReference importAndSaveAdvisory(String externalAdvisoryUrl)
         throws SecurityAdvisoryException
     {
-        return this.advisoryImportSaver.importAndSave(externalAdvisoryUrl);
+        SecurityAdvisory securityAdvisory = this.advisoryImporter.importAdvisory(externalAdvisoryUrl);
+        this.securityAdvisoriesManager.writeAdvisory(securityAdvisory);
+        if (this.versionReleasedManager.updateReleasedVersions(securityAdvisory)) {
+            this.securityAdvisoriesManager.writeAdvisoryImpactedPackagesReleaseInformation(securityAdvisory);
+        }
+        return securityAdvisory.getHolderReference();
     }
 
     /**
@@ -587,17 +591,16 @@ public class SecurityAdvisoryScriptService implements ScriptService
     }
 
     /**
-     * Start a background job importing again all the advisories that the importer still updates, i.e. the entries
-     * whose advisory link points to a GitHub advisory and that are neither disclosed nor discarded, to get their latest
-     * data, including the data of their CVE record. The entries preventing the override of their data are left
-     * unchanged. If such a job is already running, its status is returned instead. Only wiki administrators can start
-     * it, from a script written by a wiki administrator that didn't drop its permissions.
+     * Start a background job importing again all the advisories of the configured repositories, whatever their last
+     * update, to get their latest data, including the data of their CVE record. The entries preventing the override
+     * of their data are left unchanged. If such a job is already running, its status is returned instead. Only wiki
+     * administrators can start it, from a script written by a wiki administrator that didn't drop its permissions.
      *
      * @return the status of the started job, or of the running one
      * @throws AccessDeniedException if the current user or the author of the calling script is not a wiki
      *     administrator, or if the calling script dropped its permissions
      * @throws JobException in case of problem to start the job
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public JobStatus startAdvisoriesReimport() throws AccessDeniedException, JobException
     {
@@ -615,7 +618,7 @@ public class SecurityAdvisoryScriptService implements ScriptService
      * @return the status of the currently running or last executed import of all the advisories, or {@code null} if
      *     it has never been run, or if the current user or the author of the calling script is not a wiki
      *     administrator, or if the calling script dropped its permissions
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public JobStatus getAdvisoriesReimportStatus()
     {
@@ -639,7 +642,7 @@ public class SecurityAdvisoryScriptService implements ScriptService
      *     {@code COMPLETED} or {@code DISCARDED}
      * @throws SecurityAdvisoryException in case of problem to load the advisory
      * @throws AccessDeniedException if the current user or the author of the calling script cannot view the advisory
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public List<CveReadinessProblem> getCveReadinessProblems(DocumentReference advisoryReference)
         throws SecurityAdvisoryException, AccessDeniedException
@@ -661,7 +664,7 @@ public class SecurityAdvisoryScriptService implements ScriptService
      * @throws SecurityAdvisoryException if the advisory cannot be loaded, or if it's not ready for its CVE record (see
      *     {@link #getCveReadinessProblems(DocumentReference)})
      * @throws AccessDeniedException if the current user or the author of the calling script cannot view the advisory
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public String exportCveRecord(DocumentReference advisoryReference)
         throws SecurityAdvisoryException, AccessDeniedException

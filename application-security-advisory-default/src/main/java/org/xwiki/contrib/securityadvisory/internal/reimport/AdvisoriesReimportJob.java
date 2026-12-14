@@ -22,25 +22,27 @@ package org.xwiki.contrib.securityadvisory.internal.reimport;
 import java.util.List;
 
 import org.xwiki.component.annotation.Component;
+import org.xwiki.contrib.securityadvisory.AdvisoryImporter;
+import org.xwiki.contrib.securityadvisory.SecurityAdvisoriesManager;
+import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
-import org.xwiki.contrib.securityadvisory.internal.AdvisoryImportSaver;
-import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinkChecker;
+import org.xwiki.contrib.securityadvisory.VersionReleasedManager;
 import org.xwiki.job.AbstractJob;
 import org.xwiki.job.DefaultJobStatus;
 import org.xwiki.job.GroupedJob;
 import org.xwiki.job.JobGroupPath;
-import org.xwiki.model.reference.DocumentReference;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 
 /**
- * Job importing again all the advisories that the importer still updates, to get their latest data, including the data
- * of their CVE record that the advisories imported before version 2.3.4 lack. The entries preventing the override of
- * their data are left unchanged, as by any import.
+ * Job importing again all the advisories of the configured repositories, whatever their last update, as the scheduled
+ * import does on its first run, to get their latest data, including the data of their CVE record that the advisories
+ * imported before version 2.4.0 lack. The entries preventing the override of their data are left unchanged, as by any
+ * import.
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 @Component
 @Named(AdvisoriesReimportJob.JOBTYPE)
@@ -55,10 +57,13 @@ public class AdvisoriesReimportJob
     private static final JobGroupPath GROUP_PATH = new JobGroupPath(List.of("securityadvisory", "advisoriesreimport"));
 
     @Inject
-    private AdvisoryLinkChecker advisoryLinkChecker;
+    private AdvisoryImporter advisoryImporter;
 
     @Inject
-    private AdvisoryImportSaver advisoryImportSaver;
+    private SecurityAdvisoriesManager securityAdvisoriesManager;
+
+    @Inject
+    private VersionReleasedManager versionReleasedManager;
 
     @Override
     public String getType()
@@ -75,20 +80,25 @@ public class AdvisoriesReimportJob
     @Override
     protected void runInternal() throws Exception
     {
-        List<String> advisoryLinks = this.advisoryLinkChecker.getImportedAdvisoryLinks();
-        this.progressManager.pushLevelProgress(advisoryLinks.size(), this);
+        // Without limit date, the importer goes through all the advisories instead of the ones updated since the last
+        // import.
+        List<SecurityAdvisory> advisories = this.advisoryImporter.importAdvisories(null);
+        this.progressManager.pushLevelProgress(advisories.size(), this);
 
-        int imported = 0;
+        int saved = 0;
         try {
-            for (String advisoryLink : advisoryLinks) {
+            for (SecurityAdvisory advisory : advisories) {
                 this.progressManager.startStep(this);
                 try {
-                    DocumentReference entry = this.advisoryImportSaver.importAndSave(advisoryLink);
-                    this.logger.info("Imported the advisory [{}] again in [{}].", advisoryLink, entry);
-                    imported++;
+                    this.securityAdvisoriesManager.writeAdvisory(advisory);
+                    if (this.versionReleasedManager.updateReleasedVersions(advisory)) {
+                        this.securityAdvisoriesManager.writeAdvisoryImpactedPackagesReleaseInformation(advisory);
+                    }
+                    saved++;
                 } catch (SecurityAdvisoryException e) {
-                    // A failure to import an advisory must not prevent the import of the others.
-                    this.logger.error("Failed to import the advisory [{}] again.", advisoryLink, e);
+                    // A failure to save an advisory must not prevent saving the others.
+                    this.logger.error("Failed to save the advisory [{}] imported again.", advisory.getAdvisoryLink(),
+                        e);
                 }
                 this.progressManager.endStep(this);
             }
@@ -96,6 +106,6 @@ public class AdvisoriesReimportJob
             this.progressManager.popLevelProgress(this);
         }
 
-        this.logger.info("Imported again [{}] advisories out of [{}].", imported, advisoryLinks.size());
+        this.logger.info("Imported again [{}] advisories out of [{}].", saved, advisories.size());
     }
 }

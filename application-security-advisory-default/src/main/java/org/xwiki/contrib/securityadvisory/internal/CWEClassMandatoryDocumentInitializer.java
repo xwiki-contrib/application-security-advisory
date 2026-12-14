@@ -30,16 +30,16 @@ import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 
 /**
- * Mandatory class initializer for the class holding, in an advisory document, a weakness (CWE) the vulnerability
- * belongs to.
+ * Mandatory class initializer for the class holding, in an advisory document, a CWE (Common Weakness Enumeration
+ * entry) the vulnerability belongs to.
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 @Component
 @Singleton
-@Named("WeaknessClassMandatoryDocumentInitializer")
-public class WeaknessClassMandatoryDocumentInitializer extends AbstractMandatoryClassInitializer
+@Named("CWEClassMandatoryDocumentInitializer")
+public class CWEClassMandatoryDocumentInitializer extends AbstractMandatoryClassInitializer
 {
     /**
      * The CWE identifier, e.g. {@code CWE-94}.
@@ -56,12 +56,12 @@ public class WeaknessClassMandatoryDocumentInitializer extends AbstractMandatory
      */
     public static final EntityReference CLASS_REFERENCE =
         new LocalDocumentReference(SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.CODE_SPACE_LIST,
-            "SecurityAdvisoryWeaknessClass");
+            "SecurityAdvisoryCWEClass");
 
     /**
      * Default constructor.
      */
-    public WeaknessClassMandatoryDocumentInitializer()
+    public CWEClassMandatoryDocumentInitializer()
     {
         super(CLASS_REFERENCE);
     }

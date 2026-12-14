@@ -35,7 +35,7 @@ import org.xwiki.contrib.securityadvisory.ExternalUser;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisory;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryConfiguration;
 import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
-import org.xwiki.contrib.securityadvisory.Weakness;
+import org.xwiki.contrib.securityadvisory.CWE;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.SpaceReference;
 import org.xwiki.test.junit5.mockito.ComponentTest;
@@ -81,9 +81,9 @@ class GithubAdvisoryDeserializerTest
         assertEquals(List.of(new ExternalUser("github", "89175", "tmortagne")), advisoryList.get(2).getExternalUsers());
 
         assertEquals("https://github.com/xwiki/xwiki-platform", advisoryList.get(0).getSourceRepository());
-        assertEquals(List.of(), advisoryList.get(0).getWeaknesses());
-        assertEquals(List.of(new Weakness("CWE-269", "Improper Privilege Management")),
-            advisoryList.get(1).getWeaknesses());
+        assertEquals(List.of(), advisoryList.get(0).getCwes());
+        assertEquals(List.of(new CWE("CWE-269", "Improper Privilege Management")),
+            advisoryList.get(1).getCwes());
         assertEquals(List.of(), advisoryList.get(1).getCredits());
         // Only the accepted credits are kept, with their login until the importer resolves their display name.
         assertEquals(List.of(new Credit("@ciaens", "remediation developer")), advisoryList.get(2).getCredits());

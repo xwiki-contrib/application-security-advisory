@@ -42,7 +42,7 @@ import org.metaeffekt.core.security.cvss.CvssVector;
  * @param baseSeverity the severity band of the base score, e.g. {@code HIGH}
  *
  * @version $Id$
- * @since 2.3.4
+ * @since 2.4.0
  */
 public record CvssMetric(String key, String version, String vector, double baseScore, String baseSeverity)
 {

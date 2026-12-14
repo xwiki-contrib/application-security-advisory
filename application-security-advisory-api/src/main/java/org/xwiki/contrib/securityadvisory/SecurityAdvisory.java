@@ -90,7 +90,7 @@ public class SecurityAdvisory
     private UserReference assignee;
     private List<ExternalUser> externalUsers = new ArrayList<>();
     private String cveDescription;
-    private List<Weakness> weaknesses = new ArrayList<>();
+    private List<CWE> cwes = new ArrayList<>();
     private List<Credit> credits = new ArrayList<>();
     private List<AdvisoryReference> references = new ArrayList<>();
     private String sourceRepository;
@@ -399,7 +399,7 @@ public class SecurityAdvisory
      * The short plain-text summary of the vulnerability written for the CVE record, distinct from the advisory content.
      *
      * @return the CVE description, or {@code null} if it hasn't been written
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public String getCveDescription()
     {
@@ -409,7 +409,7 @@ public class SecurityAdvisory
     /**
      * @param cveDescription see {@link #getCveDescription()}
      * @return the current instance
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public SecurityAdvisory setCveDescription(String cveDescription)
     {
@@ -418,24 +418,24 @@ public class SecurityAdvisory
     }
 
     /**
-     * The weaknesses (CWE) the vulnerability belongs to.
+     * The CWE (Common Weakness Enumeration entries) the vulnerability belongs to.
      *
-     * @return the weaknesses of the vulnerability
-     * @since 2.3.4
+     * @return the CWE of the vulnerability
+     * @since 2.4.0
      */
-    public List<Weakness> getWeaknesses()
+    public List<CWE> getCwes()
     {
-        return weaknesses;
+        return cwes;
     }
 
     /**
-     * @param weaknesses see {@link #getWeaknesses()}
+     * @param cwes see {@link #getCwes()}
      * @return the current instance
-     * @since 2.3.4
+     * @since 2.4.0
      */
-    public SecurityAdvisory setWeaknesses(List<Weakness> weaknesses)
+    public SecurityAdvisory setCwes(List<CWE> cwes)
     {
-        this.weaknesses = weaknesses;
+        this.cwes = cwes;
         return this;
     }
 
@@ -443,7 +443,7 @@ public class SecurityAdvisory
      * The people or organizations acknowledged in the CVE record.
      *
      * @return the credits of the advisory
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public List<Credit> getCredits()
     {
@@ -453,7 +453,7 @@ public class SecurityAdvisory
     /**
      * @param credits see {@link #getCredits()}
      * @return the current instance
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public SecurityAdvisory setCredits(List<Credit> credits)
     {
@@ -466,7 +466,7 @@ public class SecurityAdvisory
      * links to the source advisory and to the public page are not part of them.
      *
      * @return the references of the advisory
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public List<AdvisoryReference> getReferences()
     {
@@ -476,7 +476,7 @@ public class SecurityAdvisory
     /**
      * @param references see {@link #getReferences()}
      * @return the current instance
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public SecurityAdvisory setReferences(List<AdvisoryReference> references)
     {
@@ -488,7 +488,7 @@ public class SecurityAdvisory
      * The URL of the source code repository of the product, e.g. {@code https://github.com/xwiki/xwiki-platform}.
      *
      * @return the URL of the source repository, or {@code null} if it's unknown
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public String getSourceRepository()
     {
@@ -498,7 +498,7 @@ public class SecurityAdvisory
     /**
      * @param sourceRepository see {@link #getSourceRepository()}
      * @return the current instance
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public SecurityAdvisory setSourceRepository(String sourceRepository)
     {
@@ -510,7 +510,7 @@ public class SecurityAdvisory
      * How to protect an instance without upgrading, as plain text.
      *
      * @return the workaround, or {@code null} if there is none
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public String getWorkaround()
     {
@@ -520,7 +520,7 @@ public class SecurityAdvisory
     /**
      * @param workaround see {@link #getWorkaround()}
      * @return the current instance
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public SecurityAdvisory setWorkaround(String workaround)
     {
@@ -532,7 +532,7 @@ public class SecurityAdvisory
      * How to fix the vulnerability, as plain text.
      *
      * @return the solution, or {@code null} if there is none
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public String getSolution()
     {
@@ -542,7 +542,7 @@ public class SecurityAdvisory
     /**
      * @param solution see {@link #getSolution()}
      * @return the current instance
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public SecurityAdvisory setSolution(String solution)
     {
@@ -555,7 +555,7 @@ public class SecurityAdvisory
      * non-default setting, as plain text.
      *
      * @return the configuration, or {@code null} if the vulnerability needs no particular setup
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public String getConfiguration()
     {
@@ -565,7 +565,7 @@ public class SecurityAdvisory
     /**
      * @param configuration see {@link #getConfiguration()}
      * @return the current instance
-     * @since 2.3.4
+     * @since 2.4.0
      */
     public SecurityAdvisory setConfiguration(String configuration)
     {
