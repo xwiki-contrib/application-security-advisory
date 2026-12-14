@@ -47,7 +47,9 @@ SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_title_hint=Sik
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_product=produkt
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_product_hint=Berørt produkt (fx xwiki-platform, xwiki-rendering, application-change-request osv.)
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_advisoryLink=Link til sikkerhedsmeddelelse
-SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_advisoryLink_hint=Link til den GitHub-sikkerhedsmeddelelse, der er oprettet
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_advisoryLink_hint=Link til sikkerhedsmeddelelsen på GitHub, fx https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-xxxx-xxxx-xxxx. Importen bruger det til at knytte denne post til dens sikkerhedsmeddelelse.
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_cveId=CVE-ID
+SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_cveId_hint=ID for sårbarhedens CVE-post (fx CVE-2025-12345)
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_computeEmbargo=beregn embargo
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_computeEmbargo_hint=Angiv, om embargodatoen skal beregnes automatisk ud fra versionerne.
 SecurityAdvisoryApplication.Code.SecurityAdvisoryApplicationClass_embargoDate=Embargodato
@@ -179,6 +181,12 @@ securityadvisoryapplication.admin.publishDisclosed.candidates=Offentliggjorte si
 securityadvisoryapplication.admin.publishDisclosed.button=Udgiv offentliggjorte sikkerhedsmeddelelser
 securityadvisoryapplication.admin.publishDisclosed.finish.success=De offentliggjorte sikkerhedsmeddelelser er udgivet.
 securityadvisoryapplication.admin.publishDisclosed.finish.error=Der opstod en fejl under udgivelsen af nogle offentliggjorte sikkerhedsmeddelelser. Se loggen nedenfor for detaljer.
+securityadvisoryapplication.admin.advisoryLinks.heading=Links til sikkerhedsmeddelelser
+securityadvisoryapplication.admin.advisoryLinks.summary=Kontrollér linkene til sikkerhedsmeddelelser i de eksisterende poster
+securityadvisoryapplication.admin.advisoryLinks.description=Importen knytter en sikkerhedspost til sin sikkerhedsmeddelelse på GitHub via postens link til meddelelsen eller sidens navn. Når ingen af dem identificerer meddelelsen, kan importen ikke finde posten og opretter en ny post for den samme meddelelse. En meddelelse, der findes i flere poster, offentliggøres én gang pr. post og kan ikke udgives, før posterne er slået sammen til én. Nye poster kontrolleres, når de oprettes: Denne kontrol gennemgår de eksisterende poster én gang og viser i sin log de poster, hvis link ikke peger på en sikkerhedsmeddelelse på GitHub, de meddelelser, der findes i flere poster, og de poster, der har samme titel, når meddelelsen for en af dem ikke kan identificeres. Den kører som et baggrundsjob.
+securityadvisoryapplication.admin.advisoryLinks.button=Kontrollér linkene til sikkerhedsmeddelelser
+securityadvisoryapplication.admin.advisoryLinks.finish.success=Linkene til sikkerhedsmeddelelser er kontrolleret. Se loggen nedenfor for de poster, der skal rettes.
+securityadvisoryapplication.admin.advisoryLinks.finish.error=Der opstod en fejl under kontrollen af linkene til sikkerhedsmeddelelser. Se loggen nedenfor for detaljer.
 job.log.label.securityadvisory.datamigration=Log over overflytning
 
 # Sheet Explanations
@@ -194,6 +202,11 @@ securityadvisoryapplication.sheet.unmappedUsers.link=Knyt til denne bruger
 securityadvisoryapplication.sheet.unmappedUsers.ignore=Ignorer
 securityadvisoryapplication.sheet.unmappedUsers.ignore.hint=Ignorer denne GitHub-bruger: Den bliver ikke længere foreslået til tilknytning på nogen sikkerhedsmeddelelse, fx fordi det er en ekstern indberetter uden en XWiki-konto. Det kan fortrydes under administrationen af Security Advisory.
 securityadvisoryapplication.sheet.unmappedUsers.askAdmin=Bed en administrator om at knytte en af disse GitHub-brugere til en XWiki-bruger, eller angiv den ansvarlige manuelt.
+securityadvisoryapplication.sheet.advisoryLink.invalid=Postens link til sikkerhedsmeddelelsen peger ikke på en sikkerhedsmeddelelse på GitHub: Medmindre siden er navngivet efter meddelelsens GHSA-ID, kan importen ikke knytte posten til sin meddelelse og opretter en ny post for den. Angiv linket som URL'en til sikkerhedsmeddelelsen på GitHub.
+securityadvisoryapplication.sheet.disclose.duplicates=Sikkerhedsmeddelelsen kan ikke offentliggøres: Den findes også i {0}. Slå disse poster sammen med denne, eller kassér dem, før du offentliggør den.
+securityadvisoryapplication.sheet.disclose.hiddenDuplicates=Sikkerhedsmeddelelsen kan ikke offentliggøres: Den findes også i andre poster, som du ikke har tilladelse til at se. Bed en administrator om at slå dem sammen med denne eller kassere dem, før du offentliggør den.
+securityadvisoryapplication.sheet.reimport=Importér sikkerhedsmeddelelsen igen fra GitHub for at opdatere denne post med de nyeste data
+securityadvisoryapplication.sheet.reimport.prevented=Posten kan ikke importeres igen fra GitHub, fordi den forhindrer, at dens data overskrives
 
 # Deprecated keys
 securityadvisoryapplication.dataSpace.title=Data
