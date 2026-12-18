@@ -49,6 +49,7 @@ import org.xwiki.test.docker.junit5.TestReference;
 import org.xwiki.test.docker.junit5.UITest;
 import org.xwiki.test.ui.TestUtils;
 import org.xwiki.test.ui.po.ViewPage;
+import org.xwiki.test.ui.po.editor.ObjectEditPage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -62,7 +63,8 @@ import static org.xwiki.test.ui.TestUtils.RestTestUtils.property;
 
 /**
  * Functional tests of the lifecycle of an advisory: creation, announce, release of its patched versions, computation of
- * its embargo date, switch to disclosable once that date is reached, and disclosure.
+ * its embargo date, switch to disclosable once that date is reached, and disclosure, from the entry or by switching its
+ * state in the object editor.
  *
  * @version $Id$
  */
@@ -133,9 +135,16 @@ class SecurityAdvisoryIT
 
     private static final String RECENT_ADVISORY_TITLE = "Recently patched advisory";
 
+    private static final String OBJECT_EDITOR_ADVISORY_TITLE = "Advisory disclosed from the object editor";
+
     private static final String TITLE_COLUMN = "Page Title";
 
     private static final String STATUS_COLUMN = "status";
+
+    private static final String STATUS_PROPERTY = "status";
+
+    private static final SpaceReference DISCLOSED_ENTRIES_SPACE =
+        new SpaceReference("xwiki", "SecurityAdvisoryApplication", "DisclosedEntries");
 
     private static final List<String> CODE_SPACE = List.of("SecurityAdvisoryApplication", "Code");
 
@@ -241,7 +250,7 @@ class SecurityAdvisoryIT
         recentAdvisoryReference = new DocumentReference("RecentAdvisory", testReference.getLastSpaceReference());
         setup.rest().savePage(recentAdvisoryReference, "", RECENT_ADVISORY_TITLE);
         Object recentAdvisory = setup.rest().object(recentAdvisoryReference, SecurityAdvisoryViewPage.ADVISORY_CLASS);
-        recentAdvisory.withProperties(property("status", ANNOUNCED.name()), property("computeEmbargo", 1));
+        recentAdvisory.withProperties(property(STATUS_PROPERTY, ANNOUNCED.name()), property("computeEmbargo", 1));
         setup.rest().add(recentAdvisory);
         addImpactedPackage(setup, recentAdvisoryReference, PACKAGE_ID, List.of(), recentPatchedVersion);
         release(setup, createReleaseNote(setup, recentPatchedVersion), recentReleaseDate);
@@ -298,8 +307,7 @@ class SecurityAdvisoryIT
         SecurityAdvisoryViewPage advisoryPage = SecurityAdvisoryViewPage.gotoPage(advisoryReference).markDisclosed();
         assertEquals(ADVISORY_TITLE, advisoryPage.getDocumentTitle());
         assertEquals(DISCLOSED, advisoryPage.getStatus());
-        assertEquals(new SpaceReference("xwiki", "SecurityAdvisoryApplication", "DisclosedEntries"),
-            advisoryPage.getAdvisoryReference().getLastSpaceReference());
+        assertEquals(DISCLOSED_ENTRIES_SPACE, advisoryPage.getAdvisoryReference().getLastSpaceReference());
         // The disclosed entries are not imported any longer.
         assertFalse(advisoryPage.hasReimportAction());
 
@@ -335,6 +343,43 @@ class SecurityAdvisoryIT
 
     @Test
     @Order(5)
+    void discloseAdvisoryFromTheObjectEditor(TestUtils setup, TestReference testReference) throws Exception
+    {
+        DocumentReference entry = new DocumentReference("ObjectEditorAdvisory", testReference.getLastSpaceReference());
+        setup.rest().savePage(entry, "", OBJECT_EDITOR_ADVISORY_TITLE);
+        Object advisory = setup.rest().object(entry, SecurityAdvisoryViewPage.ADVISORY_CLASS);
+        advisory.withProperties(property(STATUS_PROPERTY, ANNOUNCED.name()));
+        setup.rest().add(advisory);
+
+        // As with the disclose button, only a disclosable advisory can be disclosed.
+        ObjectEditPage objectEditor = ObjectEditPage.gotoPage(entry);
+        objectEditor.getObjectsOfClass(SecurityAdvisoryViewPage.ADVISORY_CLASS).get(0)
+            .setPropertyValue(STATUS_PROPERTY, DISCLOSED.name());
+        objectEditor.clickSaveAndView(false);
+        objectEditor.waitForNotificationErrorMessage(
+            "cannot be disclosed from the state [ANNOUNCED]: only a disclosable advisory can be disclosed.");
+        objectEditor.clickCancel();
+        assertEquals(ANNOUNCED, new SecurityAdvisoryViewPage().getStatus());
+
+        advisory = setup.rest().object(entry, SecurityAdvisoryViewPage.ADVISORY_CLASS);
+        advisory.withProperties(property(STATUS_PROPERTY, DISCLOSABLE.name()));
+        setup.rest().update(advisory);
+
+        // Disclosing it from the object editor publishes it, as the disclose button does.
+        objectEditor = ObjectEditPage.gotoPage(entry);
+        objectEditor.getObjectsOfClass(SecurityAdvisoryViewPage.ADVISORY_CLASS).get(0)
+            .setPropertyValue(STATUS_PROPERTY, DISCLOSED.name());
+        objectEditor.clickSaveAndView();
+        // The entry now redirects to the published page.
+        SecurityAdvisoryViewPage advisoryPage = SecurityAdvisoryViewPage.gotoPage(entry);
+        assertEquals(OBJECT_EDITOR_ADVISORY_TITLE, advisoryPage.getDocumentTitle());
+        assertEquals(DISCLOSED, advisoryPage.getStatus());
+        assertEquals(new DocumentReference(entry.getName(), DISCLOSED_ENTRIES_SPACE),
+            advisoryPage.getAdvisoryReference());
+    }
+
+    @Test
+    @Order(6)
     void warnAboutSecurityEntriesOpenToAllUsers()
     {
         // No right restricts the access to the advisories on the test instance, so the home page warns about it, with a
@@ -349,7 +394,7 @@ class SecurityAdvisoryIT
     }
 
     @Test
-    @Order(6)
+    @Order(7)
     void restrictConfigurationToAdministrators(TestUtils setup, TestReference testReference) throws Exception
     {
         setup.loginAsSuperAdmin();
