@@ -268,6 +268,30 @@ class DisclosedAdvisoryPublisherTest
     }
 
     @Test
+    void checkPublishableAcceptsTheDocumentBeingDisclosed() throws Exception
+    {
+        // The document about to be saved as disclosed: nothing is published yet.
+        XWikiDocument document = createAdvisory(ADVISORY_REFERENCE, "DISCLOSED");
+
+        this.publisher.checkPublishable(document);
+
+        assertTrue(load(PUBLIC_REFERENCE).isNew());
+    }
+
+    @Test
+    void checkPublishableRefusesWithoutEditRightOnThePublicSpace() throws Exception
+    {
+        XWikiDocument document = createAdvisory(ADVISORY_REFERENCE, "DISCLOSED");
+        grantEdit(PUBLIC_REFERENCE, false);
+
+        SecurityAdvisoryException exception =
+            assertThrows(SecurityAdvisoryException.class, () -> this.publisher.checkPublishable(document));
+
+        assertEquals("The current user is not allowed to publish the advisory "
+            + "[xwiki:SecurityAdvisoryApplication.SecurityEntries.GHSA-test].", exception.getMessage());
+    }
+
+    @Test
     void publishWithoutEditRightOnTheAdvisory() throws Exception
     {
         createAdvisory(ADVISORY_REFERENCE, "DISCLOSABLE");

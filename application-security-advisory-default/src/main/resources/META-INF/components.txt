@@ -28,6 +28,7 @@ org.xwiki.contrib.securityadvisory.internal.assignee.ExternalUserMappingListener
 org.xwiki.contrib.securityadvisory.internal.assignee.ExternalUsersRightsInitializer
 org.xwiki.contrib.securityadvisory.internal.assignee.AssigneeResolutionJobManager
 org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher
+org.xwiki.contrib.securityadvisory.internal.ManualDisclosureListener
 org.xwiki.contrib.securityadvisory.internal.assignee.ExternalUserArchivedUpgradeListener
 org.xwiki.contrib.securityadvisory.internal.configuration.CodeSpaceRightsInitializer
 org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinkChecker

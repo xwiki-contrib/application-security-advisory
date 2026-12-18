@@ -164,18 +164,11 @@ public class DisclosedAdvisoryPublisher
      */
     public DocumentReference publish(DocumentReference advisoryReference) throws SecurityAdvisoryException
     {
-        if (!canPublish(advisoryReference)) {
-            throw new SecurityAdvisoryException(
-                String.format("The current user is not allowed to publish the advisory [%s].", advisoryReference));
-        }
-
         XWikiContext context = this.contextProvider.get();
         DocumentReference publicReference = getPublicReference(advisoryReference);
         try {
             XWikiDocument original = context.getWiki().getDocument(advisoryReference, context).clone();
-            BaseObject originalObject = getPublishableAdvisoryObject(original);
-            checkNoDuplicate(advisoryReference, originalObject.getStringValue(
-                SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_ADVISORY_LINK));
+            BaseObject originalObject = getCheckedAdvisoryObject(original);
 
             XWikiDocument publicDocument = context.getWiki().getDocument(publicReference, context);
             if (publicDocument.isNew()) {
@@ -198,6 +191,21 @@ public class DisclosedAdvisoryPublisher
             throw new SecurityAdvisoryException(String.format(ADVISORY_ACCESS_EXCEPTION, advisoryReference), e);
         }
         return publicReference;
+    }
+
+    /**
+     * Check that the current user can publish the advisory held by the given document, as
+     * {@link #publish(DocumentReference)} would publish it.
+     *
+     * @param document the document holding the advisory to publish, which must be disclosable or disclosed
+     * @throws SecurityAdvisoryException if the current user is not allowed to publish the advisory, if the advisory
+     *     cannot be published, if another entry holds the same advisory, or in case of problem to look for the other
+     *     entries holding it
+     * @since 2.3.4
+     */
+    public void checkPublishable(XWikiDocument document) throws SecurityAdvisoryException
+    {
+        getCheckedAdvisoryObject(document);
     }
 
     /**
@@ -230,6 +238,18 @@ public class DisclosedAdvisoryPublisher
             throw new SecurityAdvisoryException("Error when retrieving the disclosed advisories to publish", e);
         }
         return results;
+    }
+
+    private BaseObject getCheckedAdvisoryObject(XWikiDocument original) throws SecurityAdvisoryException
+    {
+        if (!canPublish(original.getDocumentReference())) {
+            throw new SecurityAdvisoryException(String.format(
+                "The current user is not allowed to publish the advisory [%s].", original.getDocumentReference()));
+        }
+        BaseObject advisoryObject = getPublishableAdvisoryObject(original);
+        checkNoDuplicate(original.getDocumentReference(), advisoryObject.getStringValue(
+            SecurityAdvisoryApplicationClassMandatoryDocumentInitializer.FIELD_ADVISORY_LINK));
+        return advisoryObject;
     }
 
     private BaseObject getPublishableAdvisoryObject(XWikiDocument original) throws SecurityAdvisoryException
