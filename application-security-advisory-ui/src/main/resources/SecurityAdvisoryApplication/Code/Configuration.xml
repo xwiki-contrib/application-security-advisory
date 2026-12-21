@@ -641,6 +641,38 @@ $doc.getURL('get', $escapetool.url({
 
 ----
 
+#if ("$!request.get('securityAdvisoryReimportAdvisories')" == '1' &amp;&amp; $request.method == 'POST' &amp;&amp; $services.csrf.isTokenValid($request.get('form_token')))
+  #set ($discard = $services.securityadvisory.startAdvisoriesReimport())
+#end
+#set ($advisoriesReimportStatus = $services.securityadvisory.getAdvisoriesReimportStatus())
+#set ($advisoriesReimportState = "$!advisoriesReimportStatus.state")
+## The section is expanded only to follow a running import: otherwise it's collapsed, and can still be expanded to run
+## the import again or to consult the log of the last one.
+#set ($advisoriesReimportActive = $advisoriesReimportState == 'RUNNING' || $advisoriesReimportState == 'WAITING')
+(% class="securityadvisory-advisories-reimport" %)(((
+(% id="h-securityadvisory-advisories-reimport" %)
+== {{translation key="securityadvisoryapplication.admin.advisoriesReimport.heading"/}} ==
+
+{{html clean="false"}}
+&lt;details class="securityadvisory-admin-details"#if ($advisoriesReimportActive) open="open"#end&gt;
+  &lt;summary style="display: list-item; cursor: pointer;"&gt;$escapetool.xml($services.localization.render('securityadvisoryapplication.admin.advisoriesReimport.summary'))&lt;/summary&gt;
+  &lt;p&gt;$escapetool.xml($services.localization.render('securityadvisoryapplication.admin.advisoriesReimport.description'))&lt;/p&gt;
+  &lt;form action="$escapetool.xml($xwiki.relativeRequestURL)" method="post" class="xform"&gt;
+    &lt;input type="hidden" name="form_token" value="$!{services.csrf.getToken()}"/&gt;
+    &lt;input type="hidden" name="securityAdvisoryReimportAdvisories" value="1"/&gt;
+    &lt;p&gt;&lt;span class="buttonwrapper"&gt;&lt;button type="submit" class="btn btn-default"#if ($advisoriesReimportActive) disabled="disabled"#end&gt;$escapetool.xml($services.localization.render('securityadvisoryapplication.admin.advisoriesReimport.button'))&lt;/button&gt;&lt;/span&gt;&lt;/p&gt;
+  &lt;/form&gt;
+#if ("$!advisoriesReimportStatus" != '')
+#template("job_macros.vm")
+#set ($advisoriesReimportStatusURL = "#securityAdvisoryJobStatusURL($advisoriesReimportStatus 'securityadvisoryapplication.admin.advisoriesReimport')")
+#displayJobStatus($advisoriesReimportStatus 'securityadvisoryapplication.admin.advisoriesReimport' $advisoriesReimportStatusURL true)
+#end
+&lt;/details&gt;
+{{/html}}
+)))
+
+----
+
 (% class="securityadvisory-github-tokens" %)(((
 (% id="h-securityadvisory-github-tokens" %)
 == {{translation key="securityadvisoryapplication.admin.githubTokens.heading"/}} ==

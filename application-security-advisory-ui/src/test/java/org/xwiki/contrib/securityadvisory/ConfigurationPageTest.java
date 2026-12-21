@@ -69,6 +69,10 @@ class ConfigurationPageTest extends PageTest
 
     private static final String CHECK_PARAMETER = "securityAdvisoryCheckAdvisoryLinks";
 
+    private static final String REIMPORT_PARAMETER = "securityAdvisoryReimportAdvisories";
+
+    private static final String REIMPORT_SECTION_SELECTOR = ".securityadvisory-advisories-reimport";
+
     private static final String TOKEN_PARAMETER = "form_token";
 
     private static final String VALID_TOKEN = "valid";
@@ -164,19 +168,78 @@ class ConfigurationPageTest extends PageTest
         verify(this.securityAdvisoryScriptService, never()).startAdvisoryLinksCheck();
     }
 
+    @Test
+    void displayTheRunningReimportExpanded() throws Exception
+    {
+        JobStatus status = mockStatus(JobStatus.State.RUNNING, "advisoriesreimport");
+        when(this.securityAdvisoryScriptService.getAdvisoriesReimportStatus()).thenReturn(status);
+
+        Element section = renderSection(REIMPORT_SECTION_SELECTOR);
+
+        assertTrue(section.selectFirst("details").hasAttr("open"));
+        assertTrue(section.selectFirst("button").hasAttr("disabled"));
+        assertEquals("securityadvisoryapplication.admin.advisoriesReimport.button", section.selectFirst("button").text());
+        Element jobStatus = section.selectFirst(JOB_STATUS_SELECTOR);
+        assertEquals("securityadvisoryapplication.admin.advisoriesReimport", jobStatus.text());
+        assertTrue(jobStatus.attr("data-url").contains("jobId=securityadvisory&jobId=advisoriesreimport&jobId=xwiki"),
+            jobStatus.attr("data-url"));
+    }
+
+    @Test
+    void startTheReimportOnPost() throws Exception
+    {
+        post(REIMPORT_PARAMETER, VALID_TOKEN);
+
+        renderSection(REIMPORT_SECTION_SELECTOR);
+
+        verify(this.securityAdvisoryScriptService).startAdvisoriesReimport();
+        verify(this.securityAdvisoryScriptService, never()).startAdvisoryLinksCheck();
+    }
+
+    @Test
+    void doNotStartTheReimportWithAnInvalidToken() throws Exception
+    {
+        post(REIMPORT_PARAMETER, "invalid");
+
+        renderSection(REIMPORT_SECTION_SELECTOR);
+
+        verify(this.securityAdvisoryScriptService, never()).startAdvisoriesReimport();
+    }
+
+    @Test
+    void startTheReimportOnlyOnPost() throws Exception
+    {
+        this.stubRequest.put(REIMPORT_PARAMETER, "1");
+        this.stubRequest.put(TOKEN_PARAMETER, VALID_TOKEN);
+
+        renderSection(REIMPORT_SECTION_SELECTOR);
+
+        verify(this.securityAdvisoryScriptService, never()).startAdvisoriesReimport();
+    }
+
     private JobStatus mockCheckStatus(JobStatus.State state)
+    {
+        return mockStatus(state, "advisorylinkscheck");
+    }
+
+    private JobStatus mockStatus(JobStatus.State state, String jobType)
     {
         JobStatus status = mock(JobStatus.class);
         when(status.getState()).thenReturn(state);
         Request request = mock(Request.class);
-        when(request.getId()).thenReturn(List.of("securityadvisory", "advisorylinkscheck", "xwiki"));
+        when(request.getId()).thenReturn(List.of("securityadvisory", jobType, "xwiki"));
         when(status.getRequest()).thenReturn(request);
         return status;
     }
 
     private void post(String token)
     {
-        this.stubRequest.put(CHECK_PARAMETER, "1");
+        post(CHECK_PARAMETER, token);
+    }
+
+    private void post(String parameter, String token)
+    {
+        this.stubRequest.put(parameter, "1");
         this.stubRequest.put(TOKEN_PARAMETER, token);
         HttpServletRequestStub post = spy(this.stubRequest);
         when(post.getMethod()).thenReturn("POST");
@@ -184,12 +247,18 @@ class ConfigurationPageTest extends PageTest
     }
 
     /**
-     * Render the code of the "Advisory links" administration section, the other sections needing many more services.
+     * Render the code of the "Advisory links" and "Import the advisories again" administration sections, the other
+     * sections needing many more services.
      * The administration evaluates the code with Velocity and then parses the result as wiki syntax, which a Velocity
      * macro does as well; the code's own warning against wrapping it in a Velocity macro is about the job logs holding
      * Velocity syntax, which the mocked job status doesn't have.
      */
     private Element renderSection() throws Exception
+    {
+        return renderSection(SECTION_SELECTOR);
+    }
+
+    private Element renderSection(String sectionSelector) throws Exception
     {
         XWikiDocument configuration = loadPage(CONFIGURATION);
         String code = configuration.getXObjects(new LocalDocumentReference("XWiki", "ConfigurableClass")).stream()
@@ -198,7 +267,7 @@ class ConfigurationPageTest extends PageTest
             .filter(value -> value.contains("advisoryLinks"))
             .findFirst()
             .orElseThrow();
-        // The section ends with the check of the administration rights opened at the start of the code, before the
+        // The sections end with the check of the administration rights opened at the start of the code, before the
         // GitHub tokens section.
         String section = code.substring(code.indexOf("#if (\"$!request.get('" + CHECK_PARAMETER + "')\""),
             code.indexOf("(% class=\"securityadvisory-github-tokens\" %)"));
@@ -214,6 +283,6 @@ class ConfigurationPageTest extends PageTest
         this.context.setDoc(administration);
 
         Document html = renderHTMLPage(administration);
-        return html.selectFirst(SECTION_SELECTOR);
+        return html.selectFirst(sectionSelector);
     }
 }

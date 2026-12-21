@@ -25,7 +25,7 @@
   <parent>
     <groupId>org.xwiki.contrib.security-advisory</groupId>
     <artifactId>application-security-advisory</artifactId>
-    <version>2.3.4-SNAPSHOT</version>
+    <version>2.4.0-SNAPSHOT</version>
   </parent>
   <artifactId>application-security-advisory-default</artifactId>
   <name>Security Advisory Application - Default</name>
@@ -33,7 +33,7 @@
   <properties>
     <!-- Needed for the scheduler jobs -->
     <xwiki.extension.namespaces>{root}</xwiki.extension.namespaces>
-    <xwiki.jacoco.instructionRatio>0.72</xwiki.jacoco.instructionRatio>
+    <xwiki.jacoco.instructionRatio>0.77</xwiki.jacoco.instructionRatio>
   </properties>
   <dependencies>
     <dependency>
@@ -63,6 +63,11 @@
     </dependency>
     <dependency>
       <groupId>org.xwiki.commons</groupId>
+      <artifactId>xwiki-commons-cache-api</artifactId>
+      <version>${commons.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.xwiki.commons</groupId>
       <artifactId>xwiki-commons-tool-test-component</artifactId>
       <scope>test</scope>
       <version>${commons.version}</version>
@@ -74,11 +79,22 @@
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>
+    <!-- Validate the CVE records against the CVE JSON record format. -->
+    <dependency>
+      <groupId>com.networknt</groupId>
+      <artifactId>json-schema-validator</artifactId>
+      <version>1.5.9</version>
+      <scope>test</scope>
+    </dependency>
     <!-- Bind the Log4j 2 API (pulled transitively) to SLF4J so it does not complain about a missing provider. -->
     <dependency>
       <groupId>org.apache.logging.log4j</groupId>
       <artifactId>log4j-to-slf4j</artifactId>
       <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
     </dependency>
     <dependency>
       <groupId>org.metaeffekt.core</groupId>

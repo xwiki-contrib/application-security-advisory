@@ -32,6 +32,7 @@ import org.xwiki.contrib.securityadvisory.SecurityAdvisoryException;
 import org.xwiki.contrib.securityadvisory.VersionReleasedManager;
 import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinkChecker;
 import org.xwiki.contrib.securityadvisory.internal.advisorylink.AdvisoryLinksCheckJobManager;
+import org.xwiki.contrib.securityadvisory.internal.reimport.AdvisoriesReimportJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoriesPublicationJobManager;
 import org.xwiki.contrib.securityadvisory.internal.DisclosedAdvisoryPublisher;
 import org.xwiki.contrib.securityadvisory.internal.assignee.AssigneeResolutionJobManager;
@@ -107,6 +108,7 @@ class SecurityAdvisoryScriptServiceTest
     @MockComponent
     private AdvisoryImporter advisoryImporter;
 
+
     @MockComponent
     private VersionReleasedManager versionReleasedManager;
 
@@ -128,6 +130,9 @@ class SecurityAdvisoryScriptServiceTest
 
     @MockComponent
     private AdvisoryLinksCheckJobManager advisoryLinksCheckJobManager;
+
+    @MockComponent
+    private AdvisoriesReimportJobManager advisoriesReimportJobManager;
 
     @MockComponent
     private AdvisoryLinkChecker advisoryLinkChecker;
@@ -356,6 +361,34 @@ class SecurityAdvisoryScriptServiceTest
 
         assertSame(jobStatus, this.scriptService.startAdvisoryLinksCheck());
         assertSame(jobStatus, this.scriptService.getAdvisoryLinksCheckStatus());
+    }
+
+    @Test
+    void startAdvisoriesReimport() throws Exception
+    {
+        setScriptAuthor(ADMIN_DOCUMENT);
+        when(this.oldcore.getMockAuthorizationManager().hasAccess(Right.ADMIN, ADMIN_DOCUMENT, this.wikiReference))
+            .thenReturn(true);
+        when(this.authorization.hasAccess(Right.ADMIN, this.wikiReference)).thenReturn(true);
+        JobStatus jobStatus = mock(JobStatus.class);
+        when(this.advisoriesReimportJobManager.startReimport()).thenReturn(jobStatus);
+        when(this.advisoriesReimportJobManager.getReimportStatus()).thenReturn(jobStatus);
+
+        assertSame(jobStatus, this.scriptService.startAdvisoriesReimport());
+        assertSame(jobStatus, this.scriptService.getAdvisoriesReimportStatus());
+    }
+
+    @Test
+    void startAdvisoriesReimportRequiresAdminScriptAuthor() throws Exception
+    {
+        // An administrator views a page whose script was written by a simple user.
+        setScriptAuthor(USER_DOCUMENT);
+        when(this.authorization.hasAccess(Right.ADMIN, this.wikiReference)).thenReturn(true);
+        when(this.advisoriesReimportJobManager.getReimportStatus()).thenReturn(mock(JobStatus.class));
+
+        assertThrows(AccessDeniedException.class, () -> this.scriptService.startAdvisoriesReimport());
+        assertNull(this.scriptService.getAdvisoriesReimportStatus());
+        verify(this.advisoriesReimportJobManager, never()).startReimport();
     }
 
     @Test

@@ -23,11 +23,13 @@ import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalUnit;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import javax.inject.Inject;
 import javax.inject.Named;
 import javax.inject.Singleton;
 
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.configuration.ConfigurationSource;
@@ -59,6 +61,15 @@ import jakarta.inject.Provider;
 public class DefaultSecurityAdvisoryConfiguration implements SecurityAdvisoryConfiguration
 {
     private static final String CONFIGURATION_DOC_ACCESS_ERROR = "Cannot access configuration document";
+
+    /**
+     * The repositories used for an ecosystem without configured repositories: Maven Central serves the packages of
+     * xwiki-commons, for instance, while those of xwiki-platform are only on the XWiki Nexus.
+     */
+    private static final Map<String, List<String>> DEFAULT_PACKAGE_REPOSITORIES = Map.of("maven",
+        List.of("https://repo.maven.apache.org/maven2", "https://nexus.xwiki.org/nexus/content/groups/public"));
+
+    private static final String REPOSITORY_SEPARATOR = "=";
 
     @Inject
     @Named("securityadvisory")
@@ -198,5 +209,29 @@ public class DefaultSecurityAdvisoryConfiguration implements SecurityAdvisoryCon
     {
         return this.configurationSource.getProperty(
             SecurityAdvisoryConfigurationClassMandatoryDocumentInitializer.GITHUB_REPOSITORIES_SLUG);
+    }
+
+    @Override
+    public String getCveVendor()
+    {
+        return this.configurationSource.getProperty(
+            SecurityAdvisoryConfigurationClassMandatoryDocumentInitializer.CVE_VENDOR, "xwiki");
+    }
+
+    @Override
+    public List<String> getPackageRepositories(String ecosystem)
+    {
+        List<String> entries = this.configurationSource.getProperty(
+            SecurityAdvisoryConfigurationClassMandatoryDocumentInitializer.PACKAGE_REPOSITORIES);
+        List<String> repositories = (entries == null) ? List.of() : entries.stream()
+            .filter(entry -> StringUtils.equalsIgnoreCase(
+                StringUtils.trim(StringUtils.substringBefore(entry, REPOSITORY_SEPARATOR)), ecosystem))
+            .map(entry -> StringUtils.trim(StringUtils.substringAfter(entry, REPOSITORY_SEPARATOR)))
+            .filter(StringUtils::isNotBlank)
+            .toList();
+        if (repositories.isEmpty()) {
+            repositories = DEFAULT_PACKAGE_REPOSITORIES.getOrDefault(StringUtils.lowerCase(ecosystem), List.of());
+        }
+        return repositories;
     }
 }
